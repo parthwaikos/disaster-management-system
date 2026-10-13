@@ -1,0 +1,31 @@
+```gitignore
+# Android Studio
+*.iml
+.idea/
+.gradle/
+local.properties
+
+# Build outputs
+build/
+app/build/
+out/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android generated files
+*.apk
+*.aab
+*.dex
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+google-services.json
+
+# Operating system
+.DS_Store
+Thumbs.db
+```
+.idea/
