@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Node / backend
+node_modules/
+backend/.env
+.env
+.env.*
+!.env.example
+npm-debug.log*
+*.log
+coverage/
