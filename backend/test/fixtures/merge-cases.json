@@ -1,0 +1,346 @@
+{
+  "description": "Cross-implementation merge matrix. Every case is expressed as two complete Message objects so the same JSON can be copied into MessageStoreTest.java for Person 2. expectedWinner is 'incoming', 'existing' or 'equal' (records identical in every field).",
+  "cases": [
+    {
+      "name": "new-id",
+      "note": "No stored record: insert the incoming message.",
+      "existing": null,
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 1000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "newer-timestamp",
+      "note": "Person 2 MessageStoreTest.newerTimestampWins",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 1000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "RESOLVED"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "older-timestamp",
+      "note": "An older copy must never overwrite the newer row.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 2,
+        "description": "older edit",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 1000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "existing"
+    },
+    {
+      "name": "older-open-vs-newer-resolved",
+      "note": "Person 2 MessageStoreTest.olderOpenDoesNotOverrideNewerResolved",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "RESOLVED"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 1000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "existing"
+    },
+    {
+      "name": "newer-open-vs-older-resolved",
+      "note": "Timestamp is the primary rule: a genuinely newer OPEN report reopens the report.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 1000,
+        "originDeviceId": "dev1",
+        "status": "RESOLVED"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "equal-ts-resolved-beats-open",
+      "note": "Same millisecond: the resolution wins.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "RESOLVED"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "equal-ts-resolved-stays-resolved",
+      "note": "Same millisecond: an OPEN copy cannot reopen a RESOLVED row.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "RESOLVED"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "existing"
+    },
+    {
+      "name": "equal-ts-greater-description-wins",
+      "note": "Person 2 pickTie description rule (incoming greater). Person 3's sample omitted this rule.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "aaa",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "zzz",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "equal-ts-lower-description-loses",
+      "note": "Person 2 pickTie description rule (incoming lower).",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "zzz",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "aaa",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "existing"
+    },
+    {
+      "name": "equal-ts-identical-message",
+      "note": "Duplicate delivery changes nothing.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "equal"
+    },
+    {
+      "name": "equal-ts-same-description-greater-device-wins",
+      "note": "Final total-order tie-break (contract section 5). Person 2 picks last arrival here; backend must be deterministic.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "device_A",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.6,
+        "longitude": 73.9,
+        "timestamp": 2000,
+        "originDeviceId": "device_B",
+        "status": "OPEN"
+      },
+      "expectedWinner": "incoming"
+    },
+    {
+      "name": "equal-ts-same-description-lower-device-loses",
+      "note": "Reverse arrival order of the same two records.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.6,
+        "longitude": 73.9,
+        "timestamp": 2000,
+        "originDeviceId": "device_B",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 5,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "device_A",
+        "status": "OPEN"
+      },
+      "expectedWinner": "existing"
+    },
+    {
+      "name": "equal-ts-same-description-same-device-greater-urgency-wins",
+      "note": "Deterministic on urgency when device ids match.",
+      "existing": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 3,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "incoming": {
+        "id": "id1",
+        "type": "NEED",
+        "urgency": 4,
+        "description": "test",
+        "latitude": 18.5,
+        "longitude": 73.8,
+        "timestamp": 2000,
+        "originDeviceId": "dev1",
+        "status": "OPEN"
+      },
+      "expectedWinner": "incoming"
+    }
+  ]
+}
