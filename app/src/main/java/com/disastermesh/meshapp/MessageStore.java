@@ -1,3 +1,4 @@
+
 package com.disastermesh.meshapp;
 
 import java.util.ArrayList;
@@ -18,9 +19,12 @@ public class MessageStore {
     }
 
     public Message merge(Message incoming, Message existing) {
-        if (existing == null) return incoming;
+        if (existing == null) {
+            return incoming;
+        }
 
         Message winnerByTime;
+
         if (incoming.getTimestamp() > existing.getTimestamp()) {
             winnerByTime = incoming;
         } else if (incoming.getTimestamp() < existing.getTimestamp()) {
@@ -33,32 +37,48 @@ public class MessageStore {
     }
 
     private Message pickTie(Message a, Message b) {
-        // Equal timestamps: prefer RESOLVED, then lexicographic description for stability
-        if (a.getStatus().equals("RESOLVED") && !b.getStatus().equals("RESOLVED")) return a;
-        if (b.getStatus().equals("RESOLVED") && !a.getStatus().equals("RESOLVED")) return b;
-        return a.getDescription().compareTo(b.getDescription()) >= 0 ? a : b;
+        if ("RESOLVED".equals(a.getStatus())
+                && !"RESOLVED".equals(b.getStatus())) {
+            return a;
+        }
+
+        if ("RESOLVED".equals(b.getStatus())
+                && !"RESOLVED".equals(a.getStatus())) {
+            return b;
+        }
+
+        String descriptionA = a.getDescription() == null
+                ? ""
+                : a.getDescription();
+
+        String descriptionB = b.getDescription() == null
+                ? ""
+                : b.getDescription();
+
+        return descriptionA.compareTo(descriptionB) >= 0 ? a : b;
     }
 
-    private Message protectResolved(Message winner, Message incoming, Message existing) {
-        Message older = incoming.getTimestamp() <= existing.getTimestamp() ? incoming : existing;
-        Message newer = incoming.getTimestamp() > existing.getTimestamp() ? incoming : existing;
-
-        if (newer.getStatus().equals("OPEN") && older.getStatus().equals("RESOLVED")
-                && newer.getTimestamp() < older.getTimestamp()) {
-            return older;
-        }
-        // Stronger rule from the brief: never let RESOLVED be overwritten by an OLDER OPEN
-        if (existing.getStatus().equals("RESOLVED") && incoming.getStatus().equals("OPEN")
+    private Message protectResolved(
+            Message winner,
+            Message incoming,
+            Message existing
+    ) {
+        if ("RESOLVED".equals(existing.getStatus())
+                && "OPEN".equals(incoming.getStatus())
                 && incoming.getTimestamp() < existing.getTimestamp()) {
             return existing;
         }
+
         return winner;
     }
 
     public void mergeIncomingList(List<Message> incomingMessages) {
         for (Message incoming : incomingMessages) {
             Message existing = byId.get(incoming.getId());
-            byId.put(incoming.getId(), merge(incoming, existing));
+
+            Message winner = merge(incoming, existing);
+
+            byId.put(incoming.getId(), winner);
         }
     }
 
