@@ -1,3 +1,37 @@
 <resources>
-    <string name="app_name">MeshApp</string>
+    <string name="app_name">Disaster Mesh</string>
+    <string name="title_main">Disaster Mesh Network</string>
+    <string name="hint_description">Describe the emergency situation...</string>
+    <string name="label_urgency">Urgency Level (1-5):</string>
+    <string name="label_type">Report Type:</string>
+    <string name="btn_create_report">Create Report</string>
+    <string name="btn_send_nearby">Send Reports to Nearby Devices</string>
+    <string name="btn_sync_server">Sync to Server</string>
+    <string name="btn_start_mesh">Start Mesh Network</string>
+    <string name="btn_stop_mesh">Stop Mesh Network</string>
+    <string name="status_disconnected">Status: Disconnected</string>
+    <string name="status_advertising">Status: Advertising...</string>
+    <string name="status_discovering">Status: Discovering...</string>
+    <string name="status_connected">Status: Connected</string>
+    <string name="label_local_reports">Local Reports:</string>
+    <string name="label_received_reports">Received Reports:</string>
+    <string name="label_sync_status">Sync Status:</string>
+    <string name="no_reports">No reports yet</string>
+    <string name="type_need">NEED</string>
+    <string name="type_resource">RESOURCE</string>
+
+    <!-- Urgency levels -->
+    <string-array name="urgency_levels">
+        <item>1 - Low</item>
+        <item>2 - Moderate</item>
+        <item>3 - High</item>
+        <item>4 - Critical</item>
+        <item>5 - Life Threatening</item>
+    </string-array>
+
+    <!-- Report types -->
+    <string-array name="report_types">
+        <item>NEED</item>
+        <item>RESOURCE</item>
+    </string-array>
 </resources>

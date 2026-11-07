@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disaster Mesh Network — Incident Command Dashboard (Person 4)</title>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <style>
+    :root {
+      --bg: #121824;
+      --card: #1b2434;
+      --border: #283548;
+      --primary: #e53935;
+      --warning: #fb8c00;
+      --success: #43a047;
+      --text: #ffffff;
+      --text-muted: #8e9eab;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 18px; font-weight: 700; color: #fff; }
+    .brand .badge { background: var(--primary); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .filter-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .filter-btn:hover, .filter-btn.active {
+      color: #fff;
+      border-color: var(--primary);
+      background: rgba(229, 57, 53, 0.15);
+    }
+    .filter-btn.active[data-filter="CRITICAL"] { border-color: var(--primary); background: rgba(229, 57, 53, 0.25); color: #ff5252; }
+    .filter-btn.active[data-filter="OPEN"] { border-color: var(--warning); background: rgba(251, 140, 0, 0.2); color: #ffa726; }
+    .filter-btn.active[data-filter="RESOLVED"] { border-color: var(--success); background: rgba(67, 160, 71, 0.2); color: #66bb6a; }
+
+    .status-indicator { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
+
+    .main-content {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    #map {
+      flex: 1;
+      height: 100%;
+      background: #19202c;
+    }
+    .sidebar {
+      width: 380px;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sidebar-header h2 { font-size: 15px; font-weight: 600; }
+    .report-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .report-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .report-card:hover { transform: translateY(-2px); border-color: #3d4d65; }
+    .report-card.urgency-5 { border-left: 4px solid #e53935; }
+    .report-card.urgency-4 { border-left: 4px solid #f4511e; }
+    .report-card.urgency-3 { border-left: 4px solid #fb8c00; }
+    .report-card.urgency-2 { border-left: 4px solid #7cb342; }
+    .report-card.urgency-1 { border-left: 4px solid #43a047; }
+    
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .card-type { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+    .type-NEED { background: rgba(229, 57, 53, 0.2); color: #ff5252; }
+    .type-RESOURCE { background: rgba(67, 160, 71, 0.2); color: #66bb6a; }
+    .card-urgency { font-size: 12px; font-weight: 700; color: #ffb74d; }
+    .card-desc { font-size: 13px; line-height: 1.4; color: #eceff1; margin-bottom: 8px; }
+    .card-meta { font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; }
+
+    /* Custom Leaflet Popup */
+    .leaflet-popup-content-wrapper {
+      background: #1b2434 !important;
+      color: #fff !important;
+      border: 1px solid #283548 !important;
+      border-radius: 8px !important;
+    }
+    .leaflet-popup-tip { background: #1b2434 !important; }
+    .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .popup-desc { font-size: 13px; color: #cfd8dc; margin-bottom: 8px; }
+    .popup-meta { font-size: 11px; color: #90a4ae; font-family: monospace; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>🚨 Disaster Mesh Network</h1>
+    <span class="badge">Person 4 Dashboard</span>
+  </div>
+
+  <div class="controls">
+    <button class="filter-btn active" data-filter="ALL">ALL (<span id="count-all">0</span>)</button>
+    <button class="filter-btn" data-filter="CRITICAL">CRITICAL (<span id="count-critical">0</span>)</button>
+    <button class="filter-btn" data-filter="OPEN">OPEN (<span id="count-open">0</span>)</button>
+    <button class="filter-btn" data-filter="RESOLVED">RESOLVED (<span id="count-resolved">0</span>)</button>
+  </div>
+
+  <div class="status-indicator">
+    <div class="dot"></div>
+    <span id="sync-text">Auto-polling :3000 every 5s</span>
+  </div>
+</header>
+
+<div class="main-content">
+  <div id="map"></div>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2>Incoming Incident Feed</h2>
+      <span id="feed-count" style="font-size: 12px; color: var(--text-muted);">0 reports</span>
+    </div>
+    <div class="report-list" id="report-list">
+      <!-- Report cards will render here -->
+    </div>
+  </aside>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const API_BASE = 'http://localhost:3000/api';
+  let currentFilter = 'ALL';
+  let map;
+  let markersLayer;
+  let allMessages = [];
+
+  // Initialize Map (default center Pune coordinates from project)
+  function initMap() {
+    map = L.map('map').setView([18.5204, 73.8567], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    markersLayer = L.layerGroup().addTo(map);
+  }
+
+  // Fetch from Person 3's backend
+  async function fetchMessages() {
+    try {
+      let url = `${API_BASE}/messages`;
+      if (currentFilter === 'CRITICAL') {
+        url += '?urgency=5';
+      } else if (currentFilter === 'OPEN') {
+        url += '?status=OPEN';
+      } else if (currentFilter === 'RESOLVED') {
+        url += '?status=RESOLVED';
+      }
+
+      const res = await fetch(url);
+      const data = await res.json();
+      const messages = Array.isArray(data) ? data : (data.messages || []);
+
+      // Also get all messages to keep count badges updated
+      if (currentFilter !== 'ALL') {
+        const allRes = await fetch(`${API_BASE}/messages`);
+        const allData = await allRes.json();
+        allMessages = Array.isArray(allData) ? allData : (allData.messages || []);
+      } else {
+        allMessages = messages;
+      }
+
+      updateCounts(allMessages);
+      renderUI(messages);
+      document.getElementById('sync-text').textContent = 'Live • Updated ' + new Date().toLocaleTimeString();
+    } catch (err) {
+      document.getElementById('sync-text').textContent = 'Offline: Cannot reach :3000';
+    }
+  }
+
+  function updateCounts(msgs) {
+    document.getElementById('count-all').textContent = msgs.length;
+    document.getElementById('count-critical').textContent = msgs.filter(m => m.urgency >= 5).length;
+    document.getElementById('count-open').textContent = msgs.filter(m => m.status === 'OPEN').length;
+    document.getElementById('count-resolved').textContent = msgs.filter(m => m.status === 'RESOLVED').length;
+  }
+
+  function getMarkerColor(urgency, status) {
+    if (status === 'RESOLVED') return '#78909c';
+    if (urgency >= 5) return '#e53935';
+    if (urgency === 4) return '#f4511e';
+    if (urgency === 3) return '#fb8c00';
+    return '#43a047';
+  }
+
+  function renderUI(messages) {
+    markersLayer.clearLayers();
+    const listContainer = document.getElementById('report-list');
+    document.getElementById('feed-count').textContent = `${messages.length} reports`;
+
+    if (messages.length === 0) {
+      listContainer.innerHTML = '<div style="text-align:center; padding: 40px 10px; color: var(--text-muted); font-size:13px;">No reports matching filter. Waiting for mesh sync...</div>';
+      return;
+    }
+
+    listContainer.innerHTML = '';
+    const bounds = [];
+
+    messages.forEach(msg => {
+      // 1. Add Marker to Map
+      if (msg.latitude && msg.longitude) {
+        bounds.push([msg.latitude, msg.longitude]);
+        const color = getMarkerColor(msg.urgency, msg.status);
+
+        const circleMarker = L.circleMarker([msg.latitude, msg.longitude], {
+          radius: 10,
+          fillColor: color,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.85
+        });
+
+        circleMarker.bindPopup(`
+          <div class="popup-title">
+            <span style="color:${color};">●</span> [${msg.type}] Urgency ${msg.urgency}
+          </div>
+          <div class="popup-desc">${escapeHtml(msg.description)}</div>
+          <div class="popup-meta">
+            Status: <strong>${msg.status}</strong><br>
+            Device: ${escapeHtml(msg.originDeviceId || 'unknown')}<br>
+            Time: ${new Date(msg.timestamp).toLocaleTimeString()}
+          </div>
+        `);
+
+        markersLayer.addLayer(circleMarker);
+      }
+
+      // 2. Add Card to Sidebar
+      const card = document.createElement('div');
+      card.className = `report-card urgency-${msg.urgency}`;
+      card.innerHTML = `
+        <div class="card-top">
+          <span class="card-type type-${msg.type}">${msg.type}</span>
+          <span class="card-urgency">Urgency ${msg.urgency}</span>
+        </div>
+        <div class="card-desc">${escapeHtml(msg.description)}</div>
+        <div class="card-meta">
+          <span>${msg.originDeviceId ? msg.originDeviceId.slice(0, 10) + '...' : 'local'}</span>
+          <span>${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+      `;
+
+      card.addEventListener('click', () => {
+        if (msg.latitude && msg.longitude) {
+          map.setView([msg.latitude, msg.longitude], 15);
+        }
+      });
+
+      listContainer.appendChild(card);
+    });
+
+    if (bounds.length > 0 && currentFilter === 'ALL') {
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+    }
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Filter Buttons Handler
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      fetchMessages();
+    });
+  });
+
+  // Init
+  initMap();
+  fetchMessages();
+  setInterval(fetchMessages, 5000); // Poll every 5s as per Person 3 contract
+</script>
+</body>
+</html>

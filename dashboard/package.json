@@ -1,0 +1,13 @@
+{
+  "name": "disaster-mesh-dashboard",
+  "version": "1.0.0",
+  "description": "Person 4 — Real-time Incident Command Map Dashboard for Disaster Mesh Network",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}
