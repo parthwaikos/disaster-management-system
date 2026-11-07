@@ -1,0 +1,37 @@
+{
+  "messages": [
+    {
+      "id": "msg_001",
+      "type": "NEED",
+      "urgency": 5,
+      "description": "Injured people near the school",
+      "latitude": 18.5204,
+      "longitude": 73.8567,
+      "timestamp": 1790000000000,
+      "originDeviceId": "device_A",
+      "status": "OPEN"
+    },
+    {
+      "id": "msg_002",
+      "type": "RESOURCE",
+      "urgency": 2,
+      "description": "Drinking water available at the community hall",
+      "latitude": 18.5301,
+      "longitude": 73.8441,
+      "timestamp": 1790000001000,
+      "originDeviceId": "device_B",
+      "status": "OPEN"
+    },
+    {
+      "id": "msg_003",
+      "type": "NEED",
+      "urgency": 4,
+      "description": "Building collapsed, people trapped",
+      "latitude": 18.5089,
+      "longitude": 73.8721,
+      "timestamp": 1790000002000,
+      "originDeviceId": "device_C",
+      "status": "RESOLVED"
+    }
+  ]
+}
