@@ -1,0 +1,22 @@
+# Disaster Mesh Network - Root .gitignore
+
+# Backend
+backend/node_modules/
+backend/mesh_network.db
+backend/mesh_network.db-wal
+backend/mesh_network.db-shm
+
+# Android
+MeshApp/.gradle/
+MeshApp/build/
+MeshApp/app/build/
+MeshApp/local.properties
+MeshApp/captures/
+MeshApp/.externalNativeBuild/
+MeshApp/.cxx/
+*.iml
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
