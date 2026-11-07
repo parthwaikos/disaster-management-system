@@ -3,10 +3,11 @@ package com.disastermesh.meshapp.db;
 
 import androidx.room.Entity;
 import androidx.room.PrimaryKey;
-
+import androidx.annotation.NonNull;
 @Entity(tableName = "messages")
 public class MessageEntity {
 
+    @NonNull
     @PrimaryKey
     public String id;
 
