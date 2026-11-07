@@ -1,6 +1,9 @@
+
 package com.disastermesh.meshapp.db;
 
 import com.disastermesh.meshapp.Message;
+
+import java.util.Objects;
 
 public final class Mappers {
 
@@ -8,6 +11,20 @@ public final class Mappers {
     }
 
     public static MessageEntity toEntity(Message message) {
+
+        Objects.requireNonNull(
+                message,
+                "Message cannot be null"
+        );
+
+        if (message.getId() == null
+                || message.getId().trim().isEmpty()) {
+
+            throw new IllegalArgumentException(
+                    "Message ID cannot be null or blank"
+            );
+        }
+
         return new MessageEntity(
                 message.getId(),
                 message.getType(),
@@ -22,6 +39,12 @@ public final class Mappers {
     }
 
     public static Message toMessage(MessageEntity entity) {
+
+        Objects.requireNonNull(
+                entity,
+                "MessageEntity cannot be null"
+        );
+
         return new Message(
                 entity.id,
                 entity.type,

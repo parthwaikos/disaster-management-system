@@ -11,7 +11,7 @@ import java.util.List;
 @Dao
 public interface MessageDao {
 
-    @Query("SELECT * FROM messages")
+    @Query("SELECT * FROM messages ORDER BY timestamp DESC")
     List<MessageEntity> getAll();
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

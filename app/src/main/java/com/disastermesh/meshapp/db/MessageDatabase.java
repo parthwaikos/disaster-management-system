@@ -14,13 +14,27 @@ import androidx.room.RoomDatabase;
 )
 public abstract class MessageDatabase extends RoomDatabase {
 
+    private static volatile MessageDatabase INSTANCE;
+
     public abstract MessageDao messageDao();
 
     public static MessageDatabase create(Context context) {
-        return Room.databaseBuilder(
-                context.getApplicationContext(),
-                MessageDatabase.class,
-                "mesh.db"
-        ).build();
+
+        if (INSTANCE == null) {
+
+            synchronized (MessageDatabase.class) {
+
+                if (INSTANCE == null) {
+
+                    INSTANCE = Room.databaseBuilder(
+                            context.getApplicationContext(),
+                            MessageDatabase.class,
+                            "mesh.db"
+                    ).build();
+                }
+            }
+        }
+
+        return INSTANCE;
     }
 }

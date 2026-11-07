@@ -1,6 +1,8 @@
+
 package com.disastermesh.meshapp;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 public class SyncDiff {
@@ -13,10 +15,13 @@ public class SyncDiff {
      */
     public static Set<String> computeMissing(
             Set<String> myMessageIds,
-            Set<String> theirMessageIds) {
+            Set<String> theirMessageIds
+    ) {
+
+        validateIds(myMessageIds);
+        validateIds(theirMessageIds);
 
         Set<String> result = new HashSet<>(theirMessageIds);
-
         result.removeAll(myMessageIds);
 
         return result;
@@ -30,12 +35,32 @@ public class SyncDiff {
      */
     public static Set<String> computeOutgoing(
             Set<String> myMessageIds,
-            Set<String> theirMessageIds) {
+            Set<String> theirMessageIds
+    ) {
+
+        validateIds(myMessageIds);
+        validateIds(theirMessageIds);
 
         Set<String> result = new HashSet<>(myMessageIds);
-
         result.removeAll(theirMessageIds);
 
         return result;
+    }
+
+    private static void validateIds(Set<String> messageIds) {
+
+        Objects.requireNonNull(
+                messageIds,
+                "Message ID set cannot be null"
+        );
+
+        for (String id : messageIds) {
+
+            if (id == null || id.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Message IDs cannot be null or blank"
+                );
+            }
+        }
     }
 }

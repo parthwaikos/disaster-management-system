@@ -1,9 +1,10 @@
 
 package com.disastermesh.meshapp.db;
 
+import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.PrimaryKey;
-import androidx.annotation.NonNull;
+
 @Entity(tableName = "messages")
 public class MessageEntity {
 
@@ -21,7 +22,7 @@ public class MessageEntity {
     public String status;
 
     public MessageEntity(
-            String id,
+            @NonNull String id,
             String type,
             int urgency,
             String description,
