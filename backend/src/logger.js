@@ -18,4 +18,8 @@ function error(message, cause) {
   console.error(`${message}${detail}`);
 }
 
-module.exports = { info, error };
+function warn(message) {
+  if (!silent) console.warn(message);
+}
+
+module.exports = { info, warn, error };

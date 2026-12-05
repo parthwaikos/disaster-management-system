@@ -11,17 +11,24 @@ const express = require('express');
 const cors = require('cors');
 
 const { createMessageRouter } = require('./src/routes/messages');
+const { createPgStore } = require('./src/store/pgStore');
 const logger = require('./src/logger');
 
 const JSON_BODY_LIMIT = '2mb';
 
 /**
- * @param {{ pool: import('pg').Pool }} options
+ * Accepts either a ready store ({ store }) or a raw pg pool ({ pool }), which is
+ * wrapped in the PostgreSQL store. Tests pass a pool; index.js passes a store
+ * that may be PostgreSQL or the embedded SQLite fallback.
+ *
+ * @param {{ store?: object, pool?: import('pg').Pool }} options
  * @returns {import('express').Express}
  */
-function createApp({ pool } = {}) {
-  if (!pool) {
-    throw new Error('createApp({ pool }) requires a PostgreSQL pool');
+function createApp({ store, pool } = {}) {
+  const activeStore = store || (pool ? createPgStore(pool) : null);
+
+  if (!activeStore) {
+    throw new Error('createApp({ store }) or createApp({ pool }) requires a storage engine');
   }
 
   const app = express();
@@ -41,9 +48,32 @@ function createApp({ pool } = {}) {
     res.type('text/plain').send('Mesh backend running');
   });
 
+  /**
+   * The app's "Test connection" button uses this: it proves the API and the
+   * database are both reachable, not just that a server is listening.
+   */
+  app.get('/api/health', async (req, res) => {
+    try {
+      await activeStore.ping();
+      const stored = await activeStore.count();
+      return res.json({
+        success: true,
+        status: 'ok',
+        store: activeStore.kind,
+        storedMessages: stored,
+        time: new Date().toISOString(),
+      });
+    } catch (error) {
+      logger.error('[ERROR] health check failed', error);
+      return res
+        .status(503)
+        .json({ success: false, status: 'degraded', store: activeStore.kind });
+    }
+  });
+
   /* ----------------------------------------------------------------- API */
 
-  app.use('/api', createMessageRouter(pool));
+  app.use('/api', createMessageRouter(activeStore));
 
   /* ------------------------------------------------------- unknown routes */
 

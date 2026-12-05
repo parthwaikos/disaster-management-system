@@ -17,13 +17,25 @@ import java.util.Locale;
 
 /**
  * ReportAdapter — RecyclerView adapter for displaying emergency reports.
- * Uses Person 2's Message class directly.
+ *
+ * <p>Rows are tappable: the Control room uses the click to resolve or reopen a
+ * report, which is then relayed and uploaded like any other change.
  */
 public class ReportAdapter extends RecyclerView.Adapter<ReportAdapter.ReportViewHolder> {
+
+    public interface OnReportClickListener {
+        void onReportClick(Message report);
+    }
 
     private final List<Message> reports = new ArrayList<>();
     private final SimpleDateFormat timeFormat =
             new SimpleDateFormat("HH:mm dd/MM", Locale.getDefault());
+
+    private OnReportClickListener listener;
+
+    public void setOnReportClickListener(OnReportClickListener listener) {
+        this.listener = listener;
+    }
 
     @NonNull
     @Override
@@ -37,6 +49,11 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportAdapter.ReportView
     public void onBindViewHolder(@NonNull ReportViewHolder holder, int position) {
         Message report = reports.get(position);
         holder.bind(report, timeFormat);
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onReportClick(report);
+            }
+        });
     }
 
     @Override
@@ -72,7 +89,7 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportAdapter.ReportView
 
         void bind(Message report, SimpleDateFormat timeFormat) {
             String type = report.getType() != null ? report.getType() : "NEED";
-            tvType.setText(type);
+            tvType.setText("RESOURCE".equalsIgnoreCase(type) ? "RESOURCE" : "NEED");
             if ("RESOURCE".equalsIgnoreCase(type)) {
                 tvType.setBackgroundColor(ContextCompat.getColor(itemView.getContext(), R.color.type_resource));
             } else {
@@ -80,15 +97,19 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportAdapter.ReportView
             }
 
             int urgency = report.getUrgency();
-            tvUrgency.setText("Urgency: " + urgency);
+            tvUrgency.setText("U" + urgency);
             tvUrgency.setBackgroundColor(getUrgencyColor(urgency));
 
-            tvStatus.setText(report.getStatus() != null ? report.getStatus() : "OPEN");
+            boolean resolved = "RESOLVED".equalsIgnoreCase(report.getStatus());
+            tvStatus.setText(resolved ? "RESOLVED" : "OPEN");
+            tvStatus.setTextColor(ContextCompat.getColor(itemView.getContext(),
+                    resolved ? R.color.status_connected : R.color.status_disconnected));
+
             tvDescription.setText(report.getDescription() != null ? report.getDescription() : "No description");
 
             String origin = report.getOriginDeviceId() != null ? report.getOriginDeviceId() : "unknown";
             if (origin.length() > 16) {
-                origin = origin.substring(0, 16) + "...";
+                origin = origin.substring(0, 16) + "…";
             }
             tvOrigin.setText("From: " + origin);
 

@@ -7,8 +7,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "node --test --test-concurrency=1 test/merge.test.js test/validation.test.js test/mapping.test.js test/messages.api.test.js test/sync.api.test.js",
-    "test:unit": "node --test test/merge.test.js test/validation.test.js test/mapping.test.js",
+    "test": "node --test --test-concurrency=1 test/merge.test.js test/validation.test.js test/mapping.test.js test/store.sqlite.test.js test/messages.api.test.js test/sync.api.test.js",
+    "test:unit": "node --test test/merge.test.js test/validation.test.js test/mapping.test.js test/store.sqlite.test.js",
     "test:integration": "node --test --test-concurrency=1 test/messages.api.test.js test/sync.api.test.js",
     "db:create": "node scripts/create-databases.js",
     "db:schema": "node scripts/apply-schema.js"

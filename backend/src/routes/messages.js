@@ -3,11 +3,12 @@
 /**
  * The required endpoints. No other routes exist.
  *
- *   GET  /            health string
- *   POST /api/messages insert or merge one report
- *   POST /api/sync     bulk upload from the Android app
- *   GET  /api/messages dashboard read path
- *   PATCH /api/messages/:id  dashboard status write (OPEN / RESOLVED)
+ *   GET   /                    health string
+ *   GET   /api/health          storage + readiness probe (app "Test connection")
+ *   POST  /api/messages        insert or merge one report
+ *   POST  /api/sync            bulk upload from the Android app
+ *   GET   /api/messages        dashboard read path
+ *   PATCH /api/messages/:id    dashboard status write (OPEN / RESOLVED)
  */
 
 const express = require('express');
@@ -19,12 +20,6 @@ const {
   validateListFilters,
   validateStatusUpdate,
 } = require('../validation');
-const {
-  storeMessage,
-  syncMessages,
-  listMessages,
-  updateStatus,
-} = require('../services/messageService');
 const logger = require('../logger');
 
 /** Forwards rejected promises to the centralized error handler (Express 4). */
@@ -32,10 +27,11 @@ const asyncHandler = (handler) => (req, res, next) =>
   Promise.resolve(handler(req, res, next)).catch(next);
 
 /**
- * @param {import('pg').Pool} pool
+ * @param {{ kind: string, upsert: Function, sync: Function, list: Function,
+ *           updateStatus: Function }} store storage engine (PostgreSQL or SQLite)
  * @returns {import('express').Router}
  */
-function createMessageRouter(pool) {
+function createMessageRouter(store) {
   const router = express.Router();
 
   /* ------------------------------------------------------ insert one report */
@@ -53,7 +49,7 @@ function createMessageRouter(pool) {
         });
       }
 
-      await storeMessage(pool, req.body);
+      await store.upsert(req.body);
       return res.status(200).json({ success: true });
     })
   );
@@ -74,7 +70,7 @@ function createMessageRouter(pool) {
         });
       }
 
-      const result = await syncMessages(pool, messages);
+      const result = await store.sync(messages);
 
       logger.info(`SYNC: received ${result.count} messages`);
       logger.info(
@@ -104,7 +100,7 @@ function createMessageRouter(pool) {
         });
       }
 
-      const messages = await listMessages(pool, filters);
+      const messages = await store.list(filters);
       // Person 4 expects a top-level array, never a wrapper object.
       return res.status(200).json(messages);
     })
@@ -131,7 +127,7 @@ function createMessageRouter(pool) {
         });
       }
 
-      const message = await updateStatus(pool, id, status);
+      const message = await store.updateStatus(id, status);
 
       if (!message) {
         // A report the phones have not uploaded yet is not an error the

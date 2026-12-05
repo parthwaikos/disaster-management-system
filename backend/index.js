@@ -5,12 +5,16 @@
  *
  * Binds 0.0.0.0 so Android phones on the same Wi-Fi can reach the API through
  * the laptop's LAN IPv4 address (a phone cannot use "localhost").
+ *
+ * The storage engine is chosen at startup: PostgreSQL when it is reachable,
+ * otherwise the embedded SQLite file in backend/data/mesh.db. The API therefore
+ * always starts with a working store instead of returning 500 for every upload.
  */
 
 require('dotenv').config();
 
 const { createApp } = require('./app');
-const { pool, closePool } = require('./src/db');
+const { openStore } = require('./src/store');
 const logger = require('./src/logger');
 
 /**
@@ -33,30 +37,34 @@ function resolvePort(raw) {
 const PORT = resolvePort(process.env.PORT);
 const HOST = process.env.HOST || '0.0.0.0';
 
-const app = createApp({ pool });
+let server = null;
+let store = null;
 
-const server = app.listen(PORT, HOST, () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log(`Listening on ${HOST}:${PORT} (LAN phones: http://<laptop-IPv4>:${PORT}/)`);
-  console.log(`Database: ${process.env.PGDATABASE || 'meshdb'}@${process.env.PGHOST || 'localhost'}`);
-});
+async function main() {
+  store = await openStore();
+  const app = createApp({ store });
 
-server.on('error', (error) => {
-  if (error.code === 'EADDRINUSE') {
-    logger.error(`[FATAL] port ${PORT} is already in use -- stop the other process or set PORT`);
-  } else {
-    logger.error('[FATAL] server error', error);
-  }
-  process.exitCode = 1;
-});
-
-/** Check the database once at startup so a bad .env is visible immediately. */
-pool
-  .query('SELECT 1')
-  .then(() => logger.info('[DB] connection OK'))
-  .catch((error) => {
-    logger.error('[DB] connection FAILED -- API calls will return 500 until this is fixed', error);
+  server = app.listen(PORT, HOST, () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Listening on ${HOST}:${PORT} (LAN phones: http://<laptop-IPv4>:${PORT}/)`);
+    console.log(`Storage: ${store.kind} (${store.description})`);
+    console.log('Health check: GET /api/health');
   });
+
+  server.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') {
+      logger.error(`[FATAL] port ${PORT} is already in use -- stop the other process or set PORT`);
+    } else {
+      logger.error('[FATAL] server error', error);
+    }
+    process.exitCode = 1;
+  });
+}
+
+main().catch((error) => {
+  logger.error('[FATAL] could not start the server', error);
+  process.exit(1);
+});
 
 let shuttingDown = false;
 
@@ -71,13 +79,17 @@ async function shutdown(signal) {
   }, 10_000);
   forceExit.unref();
 
+  if (!server) {
+    process.exit(0);
+  }
+
   server.close(async () => {
     try {
-      await closePool();
-      logger.info('[SHUTDOWN] database pool closed');
+      if (store) await store.close();
+      logger.info('[SHUTDOWN] storage closed');
       process.exit(0);
     } catch (error) {
-      logger.error('[SHUTDOWN] closing the pool failed', error);
+      logger.error('[SHUTDOWN] closing the store failed', error);
       process.exit(1);
     }
   });
@@ -86,4 +98,4 @@ async function shutdown(signal) {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-module.exports = { server };
+module.exports = { main };
