@@ -1,9 +1,13 @@
-
 package com.disastermesh.meshapp.db;
 
+import androidx.annotation.NonNull;
 import androidx.room.Entity;
 import androidx.room.PrimaryKey;
-import androidx.annotation.NonNull;
+
+/**
+ * One stored emergency report: the nine-field shared contract plus
+ * {@link #isLocal}, which is Room-only metadata and never goes on the wire.
+ */
 @Entity(tableName = "messages")
 public class MessageEntity {
 
@@ -20,6 +24,9 @@ public class MessageEntity {
     public String originDeviceId;
     public String status;
 
+    /** True when this phone created the report, false when it was received. */
+    public boolean isLocal;
+
     public MessageEntity(
             String id,
             String type,
@@ -29,7 +36,8 @@ public class MessageEntity {
             double longitude,
             long timestamp,
             String originDeviceId,
-            String status
+            String status,
+            boolean isLocal
     ) {
         this.id = id;
         this.type = type;
@@ -40,5 +48,6 @@ public class MessageEntity {
         this.timestamp = timestamp;
         this.originDeviceId = originDeviceId;
         this.status = status;
+        this.isLocal = isLocal;
     }
 }

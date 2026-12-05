@@ -1,4 +1,3 @@
-
 package com.disastermesh.meshapp;
 
 import org.junit.Test;
@@ -8,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class SendQueueTest {
 
@@ -54,11 +54,31 @@ public class SendQueueTest {
     }
 
     @Test
+    public void idAscendingBreaksUrgencyAndTimestampTies() {
+        List<Message> messages = Arrays.asList(
+                message("charlie", 5, 1000),
+                message("alpha", 5, 1000),
+                message("bravo", 5, 1000)
+        );
+
+        List<Message> ordered = SendQueue.ordered(messages);
+
+        assertEquals("alpha", ordered.get(0).getId());
+        assertEquals("bravo", ordered.get(1).getId());
+        assertEquals("charlie", ordered.get(2).getId());
+    }
+
+    @Test
     public void emptyListReturnsEmptyList() {
         assertEquals(
                 Collections.emptyList(),
                 SendQueue.ordered(Collections.emptyList())
         );
+    }
+
+    @Test
+    public void nullListReturnsEmptyList() {
+        assertTrue(SendQueue.ordered(null).isEmpty());
     }
 
     @Test

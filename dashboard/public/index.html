@@ -665,23 +665,32 @@
       // =======================================================================
       // 1. DEFAULT CONFIGURATION & PERSISTENCE
       // =======================================================================
-      const STORAGE_CFG_KEY = 'disastermesh_api_config_v1';
+      // v2: the field mapping defaults now match backend/src/mapping.js, so a
+      // config saved by an older build must not override them with dead keys.
+      const STORAGE_CFG_KEY = 'disastermesh_api_config_v2';
       const STORAGE_FEED_KEY = 'disastermesh_incidents_v1';
       const CHANNEL_NAME = 'disastermesh_ops_sync';
       const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
+      // Same host as the page (:3001), backend port :3000. Opening the console
+      // through the laptop's LAN IP therefore works without editing anything.
+      const API_HOST = (typeof location !== 'undefined' && location.hostname) || 'localhost';
+      const API_BASE = `${location.protocol === 'https:' ? 'https' : 'http'}://${API_HOST}:3000`;
+
       const defaultConfig = {
-        getUrl: 'http://localhost:3000/api/messages',
-        patchUrlTemplate: 'http://localhost:3000/api/messages/{id}',
+        getUrl: `${API_BASE}/api/messages`,
+        patchUrlTemplate: `${API_BASE}/api/messages/{id}`,
         pollInterval: 5000,
         authKey: '',
         fields: {
           id: 'id',
           latitude: 'latitude',
           longitude: 'longitude',
-          urgencyScore: 'urgencyScore',
-          message: 'message',
-          senderName: 'senderName',
+          // Backend contract keys: urgency 1-5, description, originDeviceId.
+          // hopCount / mergeCount do not exist server-side and stay local.
+          urgencyScore: 'urgency',
+          message: 'description',
+          senderName: 'originDeviceId',
           hopCount: 'hopCount',
           mergeCount: 'mergeCount',
           status: 'status',
@@ -986,6 +995,10 @@
       // =======================================================================
       // 6. DEDUPLICATION / MERGE ENGINE (Mirrors backend/src/merge.js)
       // =======================================================================
+      // Operator states, in the order an incident moves through them. Used so a
+      // poll can advance an incident but never roll it backwards.
+      const STATUS_RANK = { INCOMING: 0, DISPATCHED: 1, 'ON SCENE': 2, RESCUED: 3 };
+
       function ingestOrMergeIncident(raw, sourceLabel = 'MESH') {
         const lat = parseFloat(raw.lat);
         const lng = parseFloat(raw.lng);
@@ -997,7 +1010,14 @@
         if (existing) {
           existing.mergeCount = Math.max(existing.mergeCount + 1, Number(raw.mergeCount) || existing.mergeCount + 1);
           existing.hopCount = Math.min(existing.hopCount, Number(raw.hopCount) || existing.hopCount);
-          if (raw.status && raw.status !== existing.status) existing.status = raw.status;
+          if (raw.status) {
+            const nextStatus = String(raw.status).toUpperCase();
+            // A 5-second poll must not un-dispatch a unit: only a status the
+            // backend knows that is further along wins.
+            if ((STATUS_RANK[nextStatus] ?? 0) > (STATUS_RANK[existing.status] ?? 0)) {
+              existing.status = nextStatus;
+            }
+          }
           state.totalMerged++;
           logPacket('MERGE DEDUP', `Merged duplicate relay for ${id} (${existing.mergeCount}x)`, { id, mergeCount: existing.mergeCount });
           refreshAll();
@@ -1050,18 +1070,37 @@
       // =======================================================================
       // 7. REST API POLLER & PATCH DISPATCHER
       // =======================================================================
+      // The backend stores the mesh contract (OPEN / RESOLVED); this console has
+      // richer operator states. Both directions of that translation live here.
+      const BACKEND_STATUS_TO_OPERATOR = { OPEN: 'INCOMING', RESOLVED: 'RESCUED' };
+      const OPERATOR_STATUS_TO_BACKEND = {
+        INCOMING: 'OPEN',
+        DISPATCHED: 'OPEN',
+        'ON SCENE': 'OPEN',
+        RESCUED: 'RESOLVED',
+        OPEN: 'OPEN',
+        RESOLVED: 'RESOLVED',
+      };
+
       function mapBackendRecord(rec) {
         const f = state.config.fields;
+        const rawUrgency = Number(rec[f.urgencyScore] ?? rec.urgency_score ?? rec.urgency);
+        // Mesh urgency is 1-5; the console scores out of 100.
+        const urgencyScore = Number.isFinite(rawUrgency) && rawUrgency > 0
+          ? (rawUrgency <= 5 ? rawUrgency * 20 : rawUrgency)
+          : undefined;
+        const backendStatus = String(rec[f.status] ?? '').toUpperCase();
+
         return {
           id: rec[f.id] ?? rec.id ?? rec._id,
           lat: rec[f.latitude] ?? rec.lat,
           lng: rec[f.longitude] ?? rec.lng,
-          urgencyScore: rec[f.urgencyScore] ?? rec.urgency_score ?? rec.urgency,
-          message: rec[f.message] ?? rec.text ?? rec.body,
-          senderName: rec[f.senderName] ?? rec.sender_name ?? rec.name,
+          urgencyScore,
+          message: rec[f.message] ?? rec.description ?? rec.text ?? rec.body,
+          senderName: rec[f.senderName] ?? rec.originDeviceId ?? rec.sender_name ?? rec.name,
           hopCount: rec[f.hopCount] ?? rec.hop_count ?? rec.hops,
           mergeCount: rec[f.mergeCount] ?? rec.merge_count ?? 1,
-          status: rec[f.status] ?? 'INCOMING',
+          status: BACKEND_STATUS_TO_OPERATOR[backendStatus],
           phone: rec.phone || rec.contact || 'Mesh Relay',
           area: rec.area || rec.location || 'Pune Sector',
           hazard: rec.hazard || rec.type || 'Mesh SOS',
@@ -1107,14 +1146,18 @@
 
       async function patchBackendStatus(sosId, payload) {
         if (!state.backendConnected || !state.config.patchUrlTemplate) return;
+        const status = OPERATOR_STATUS_TO_BACKEND[String((payload && payload.status) || '').toUpperCase()];
+        // Only status is writable server-side (see backend/src/routes/messages.js).
+        if (!status) return;
         const url = state.config.patchUrlTemplate.replace('{id}', encodeURIComponent(sosId));
         const headers = { 'Content-Type': 'application/json' };
         if (state.config.authKey) headers['Authorization'] = `Bearer ${state.config.authKey}`;
         try {
-          const res = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify(payload) });
-          logPacket('PATCH /messages', `${res.status} · ${sosId}`, payload);
+          const body = { status };
+          const res = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify(body) });
+          logPacket('PATCH /messages', `${res.status} · ${sosId} → ${status}`, body);
         } catch (err) {
-          logPacket('PATCH ERR', `Offline fallback for ${sosId}`, payload);
+          logPacket('PATCH ERR', `Offline fallback for ${sosId}`, { status });
         }
       }
 
@@ -1765,15 +1808,29 @@
           status: 'INCOMING',
         };
 
-        // Attempt POST to backend if configured
+        // The backend accepts only the nine-field mesh contract, so the victim
+        // node's console-shaped packet is translated before it is uploaded.
         if (state.config.getUrl) {
-          try {
-            fetch(state.config.getUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(packet),
-            }).catch(() => {});
-          } catch {}
+          const wireMessage = {
+            id: packet.id,
+            type: 'NEED',
+            urgency: Math.max(1, Math.min(5, Math.round(packet.urgencyScore / 20))),
+            description: message || `${hazard} — ${people} affected`,
+            latitude: packet.lat,
+            longitude: packet.lng,
+            timestamp: packet.timestamp,
+            originDeviceId: 'dashboard-victim-node',
+            status: 'OPEN',
+          };
+          fetch(state.config.getUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(wireMessage),
+          })
+            .then((res) => {
+              if (!res.ok) logPacket('POST ERR', `HTTP ${res.status} · ${wireMessage.id}`, wireMessage);
+            })
+            .catch(() => logPacket('POST ERR', `Offline fallback for ${wireMessage.id}`, wireMessage));
         }
 
         // Broadcast directly to Ops Console tab + local state

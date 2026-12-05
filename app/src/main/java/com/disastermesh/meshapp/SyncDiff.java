@@ -3,39 +3,50 @@ package com.disastermesh.meshapp;
 import java.util.HashSet;
 import java.util.Set;
 
-public class SyncDiff {
+/**
+ * ID set differences used by the IDS/NEED handshake.
+ *
+ * <ul>
+ *   <li>{@link #computeMissing} = peer IDs minus local IDs (what this phone needs).</li>
+ *   <li>{@link #computeOutgoing} = local IDs minus peer IDs (what the peer lacks).</li>
+ * </ul>
+ *
+ * <p>Null sets and blank ids are treated as absent instead of throwing, because
+ * a truncated or hostile IDS payload must not crash the receive path.
+ */
+public final class SyncDiff {
 
-    /**
-     * Finds message IDs that the other device has
-     * but this device does not have.
-     *
-     * These are the messages this device should request.
-     */
+    private SyncDiff() {
+    }
+
     public static Set<String> computeMissing(
             Set<String> myMessageIds,
             Set<String> theirMessageIds) {
 
-        Set<String> result = new HashSet<>(theirMessageIds);
-
-        result.removeAll(myMessageIds);
-
+        Set<String> result = sanitize(theirMessageIds);
+        result.removeAll(sanitize(myMessageIds));
         return result;
     }
 
-    /**
-     * Finds message IDs that this device has
-     * but the other device does not have.
-     *
-     * These are the messages this device should send.
-     */
     public static Set<String> computeOutgoing(
             Set<String> myMessageIds,
             Set<String> theirMessageIds) {
 
-        Set<String> result = new HashSet<>(myMessageIds);
+        Set<String> result = sanitize(myMessageIds);
+        result.removeAll(sanitize(theirMessageIds));
+        return result;
+    }
 
-        result.removeAll(theirMessageIds);
-
+    private static Set<String> sanitize(Set<String> ids) {
+        Set<String> result = new HashSet<>();
+        if (ids == null) {
+            return result;
+        }
+        for (String id : ids) {
+            if (id != null && !id.trim().isEmpty()) {
+                result.add(id.trim());
+            }
+        }
         return result;
     }
 }

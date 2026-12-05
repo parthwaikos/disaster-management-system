@@ -14,7 +14,9 @@ import android.os.Bundle;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ScrollView;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -24,10 +26,15 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.disastermesh.meshapp.db.MessageDatabase;
+import com.disastermesh.meshapp.db.AppDatabase;
 import com.disastermesh.meshapp.db.MessageRepository;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
@@ -44,15 +51,38 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * MainActivity — Integrated controller combining:
- * - Person 1: Nearby Connections mesh transport, UI controls, GPS tracking, CloudSync.
- * - Person 2: MessageStore, Room database (MessageDatabase & MessageRepository), SyncDiff, SendQueue.
- * - Person 3: Cloud sync trigger to backend (/api/sync).
+ * MainActivity — the integrated controller.
+ *
+ * <p>Person 1's UI, Nearby Connections flow, GPS and CloudSync, connected to
+ * Person 2's components through one Room database and one repository:
+ *
+ * <ul>
+ *   <li>report creation: {@link UrgencyScorer} runs once, then
+ *       {@link MessageRepository#saveWithMerge} persists the report as local;</li>
+ *   <li>IDS/NEED: set differences come from {@link SyncDiff} through the
+ *       repository, oversized loops are avoided by never answering IDS with IDS;</li>
+ *   <li>MSG: reports are sent in {@link SendQueue} order through
+ *       {@link MeshManager#sendReport}, which suppresses duplicates per peer;</li>
+ *   <li>upload: stored reports are POSTed to the backend and kept locally if the
+ *       upload fails.</li>
+ * </ul>
  */
 public class MainActivity extends AppCompatActivity implements MeshManager.MeshCallback {
 
     private static final String TAG = "MainActivity";
     private static final int PERMISSION_REQUEST_CODE = 1001;
+
+    private static final String TYPE_NEED = "NEED";
+    private static final String TYPE_RESOURCE = "RESOURCE";
+    private static final String STATUS_OPEN = "OPEN";
+    private static final String STATUS_RESOLVED = "RESOLVED";
+    private static final String UNKNOWN_ORIGIN = "unknown";
+    private static final String NO_DESCRIPTION = "No description provided";
+
+    private static final int IDS_PREFIX_LENGTH = "IDS:".length();
+    private static final int NEED_PREFIX_LENGTH = "NEED:".length();
+    private static final int MSG_PREFIX_LENGTH = "MSG:".length();
+    private static final int TXT_PREFIX_LENGTH = "TXT:".length();
 
     // ========== UI Elements ==========
     private TextView tvConnectionStatus;
@@ -72,14 +102,14 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
     private RecyclerView rvLocalReports;
     private RecyclerView rvReceivedReports;
     private TextView tvLog;
+    private ScrollView logScroll;
 
     // ========== Core Components ==========
     private MeshManager meshManager;
     private CloudSync cloudSync;
     private Gson gson;
 
-    // ========== Person 2 Store & DB ==========
-    private MessageStore messageStore;
+    // The one repository over the one Room database
     private MessageRepository messageRepository;
 
     // ========== Adapters ==========
@@ -100,50 +130,36 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        applySystemBarInsets();
 
         deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
-        if (deviceId == null || deviceId.isEmpty()) {
-            deviceId = UUID.randomUUID().toString().substring(0, 8);
+        if (deviceId == null || deviceId.trim().isEmpty()) {
+            deviceId = "device-" + UUID.randomUUID().toString().substring(0, 8);
         }
 
         gson = new Gson();
 
-        // Initialize Person 2 MessageStore and Room Database
-        messageStore = new MessageStore();
-        MessageDatabase database = MessageDatabase.create(getApplicationContext());
-        messageRepository = new MessageRepository(database, messageStore);
+        // One database, one repository (Person 1 foundation + Person 2 algorithms)
+        messageRepository = new MessageRepository(AppDatabase.getInstance(getApplicationContext()));
 
         initializeUI();
         setupRecyclerViews();
         setupButtonListeners();
 
-        // Load existing Room DB messages into memory and update UI
-        messageRepository.loadAll(new MessageRepository.LoadCallback() {
-            @Override
-            public void onLoaded(List<Message> messages) {
-                appendLog("Room DB: Loaded " + messages.size() + " messages.");
-                refreshUI();
-            }
-
-            @Override
-            public void onError(Exception error) {
-                appendLog("Room DB load error: " + error.getMessage());
-            }
-        });
-
         // Initialize MeshManager (Person 1)
         meshManager = new MeshManager(this, this);
-        meshManager.setLocalDeviceName(Build.MODEL + "_" + deviceId.substring(0, 4));
+        meshManager.setLocalDeviceName(Build.MODEL + "_" + shortDeviceSuffix());
         cloudSync = new CloudSync();
 
         // Initialize Location
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
-        // Request runtime permissions
         checkAndRequestPermissions();
 
         appendLog("Device ID: " + deviceId);
         appendLog("Ready. Tap 'Start Mesh Network' to begin.");
+
+        refreshUI();
     }
 
     private void initializeUI() {
@@ -164,6 +180,7 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
         rvLocalReports = findViewById(R.id.rvLocalReports);
         rvReceivedReports = findViewById(R.id.rvReceivedReports);
         tvLog = findViewById(R.id.tvLog);
+        logScroll = findViewById(R.id.logScroll);
     }
 
     private void setupRecyclerViews() {
@@ -260,6 +277,62 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
         startLocationUpdates();
     }
 
+    /**
+     * targetSdk 35 draws the window edge to edge on Android 15+. Without this the
+     * title is painted under the status bar and the last card under the
+     * navigation bar.
+     */
+    private void applySystemBarInsets() {
+        View root = findViewById(R.id.rootScroll);
+        if (root == null) {
+            return;
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return windowInsets;
+        });
+
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        // Light background: the system icons have to be dark to stay readable.
+        controller.setAppearanceLightStatusBars(true);
+        controller.setAppearanceLightNavigationBars(true);
+    }
+
+    /** True when every runtime permission Nearby Connections needs is granted. */
+    private boolean hasMeshPermissions() {
+        String[] required;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            required = new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.NEARBY_WIFI_DEVICES,
+            };
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            required = new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN,
+            };
+        } else {
+            required = new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+        }
+
+        for (String permission : required) {
+            if (ContextCompat.checkSelfPermission(this, permission)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void checkBluetoothAndLocation() {
         BluetoothAdapter bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         if (bluetoothAdapter == null) {
@@ -332,6 +405,25 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
     // ========== MESH CONTROL ==========
 
     private void startMesh() {
+        // Nearby returns an error (not a dialog) if permissions are missing or
+        // Bluetooth is off, so guard here instead of showing a "starting" log
+        // for a mesh that will never come up.
+        if (!hasMeshPermissions()) {
+            Toast.makeText(this, "Grant Bluetooth and Location permissions first.",
+                    Toast.LENGTH_LONG).show();
+            appendLog("Cannot start mesh: permissions missing.");
+            checkAndRequestPermissions();
+            return;
+        }
+
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            Toast.makeText(this, "Turn on Bluetooth to start the mesh.", Toast.LENGTH_LONG).show();
+            appendLog("Cannot start mesh: Bluetooth is off.");
+            tvDiscoveryStatus.setText("Bluetooth: Disabled");
+            return;
+        }
+
         meshManager.start();
         btnStartMesh.setEnabled(false);
         btnStopMesh.setEnabled(true);
@@ -354,8 +446,13 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
             return;
         }
 
-        int urgency = spinnerUrgency.getSelectedItemPosition() + 1;
-        String type = spinnerType.getSelectedItem().toString();
+        int selectedUrgency = spinnerUrgency.getSelectedItemPosition() + 1;
+
+        // Person 2's heuristic runs exactly once, before persistence. It only
+        // raises the user's choice; it never lowers it.
+        int urgency = UrgencyScorer.score(description, selectedUrgency);
+
+        String type = spinnerType.getSelectedItemPosition() == 1 ? TYPE_RESOURCE : TYPE_NEED;
 
         Message message = new Message(
                 UUID.randomUUID().toString(),
@@ -366,16 +463,15 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
                 currentLongitude,
                 System.currentTimeMillis(),
                 deviceId,
-                "OPEN"
+                STATUS_OPEN
         );
 
-        // Save into Person 2's store and Room DB
-        messageRepository.mergeIncoming(message, new MessageRepository.SaveCallback() {
+        messageRepository.saveWithMerge(message, true, new MessageRepository.SaveCallback() {
             @Override
-            public void onSaved(Message saved) {
+            public void onSaved(Message saved, boolean changed) {
                 refreshUI();
-                appendLog("Report created & stored: [" + saved.getType() + "] " +
-                        saved.getDescription().substring(0, Math.min(30, saved.getDescription().length())));
+                appendLog("Report created & stored: [" + saved.getType() + " urgency "
+                        + saved.getUrgency() + "] " + preview(saved.getDescription()));
             }
 
             @Override
@@ -390,25 +486,22 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
 
     // ========== UI REFRESH ==========
 
+    /** Reads the unified repository; isLocal decides local vs received. */
     private void refreshUI() {
-        runOnUiThread(() -> {
-            List<Message> all = messageStore.getAll();
-            List<Message> local = new ArrayList<>();
-            List<Message> received = new ArrayList<>();
-
-            for (Message m : all) {
-                if (deviceId.equals(m.getOriginDeviceId())) {
-                    local.add(m);
-                } else {
-                    received.add(m);
-                }
+        messageRepository.loadAll(new MessageRepository.SnapshotCallback() {
+            @Override
+            public void onSnapshot(MessageRepository.Snapshot snapshot) {
+                localAdapter.updateReports(snapshot.getLocal());
+                receivedAdapter.updateReports(snapshot.getReceived());
+                tvLocalReportCount.setText(snapshot.getLocal().size() + " reports");
+                tvReceivedReportCount.setText(snapshot.getReceived().size() + " reports");
+                tvConnectedDevices.setText("Connected Devices: " + meshManager.getConnectedCount());
             }
 
-            localAdapter.updateReports(local);
-            receivedAdapter.updateReports(received);
-            tvLocalReportCount.setText(local.size() + " reports");
-            tvReceivedReportCount.setText(received.size() + " reports");
-            tvConnectedDevices.setText("Connected Devices: " + meshManager.getConnectedCount());
+            @Override
+            public void onError(Exception error) {
+                appendLog("Room DB read error: " + error.getMessage());
+            }
         });
     }
 
@@ -420,120 +513,184 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
             return;
         }
 
-        // Use Person 2's SendQueue.ordered to prioritize high urgency messages
-        List<Message> ordered = SendQueue.ordered(messageStore.getAll());
-        if (ordered.isEmpty()) {
-            Toast.makeText(this, "No reports to send.", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        messageRepository.loadAll(new MessageRepository.SnapshotCallback() {
+            @Override
+            public void onSnapshot(MessageRepository.Snapshot snapshot) {
+                if (snapshot.size() == 0) {
+                    Toast.makeText(MainActivity.this, "No reports to send.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
 
-        StringBuilder ids = new StringBuilder("IDS:");
-        for (int i = 0; i < ordered.size(); i++) {
-            if (i > 0) ids.append(",");
-            ids.append(ordered.get(i).getId());
-        }
+                meshManager.sendToAll(buildIdMessage(snapshot.getAll()));
+                appendLog("Sent " + snapshot.size()
+                        + " message ID(s) to nearby devices (ordered by urgency).");
+            }
 
-        meshManager.sendToAll(ids.toString());
-        appendLog("Sent " + ordered.size() + " message ID(s) to nearby devices (ordered by urgency).");
+            @Override
+            public void onError(Exception error) {
+                appendLog("Cannot read reports: " + error.getMessage());
+            }
+        });
     }
 
     private void handleSyncProtocol(String endpointId, String rawMessage) {
-        if (rawMessage.startsWith("TXT:")) {
-            appendLog("TXT from " + endpointId + ": " + rawMessage.substring(4));
-
-        } else if (rawMessage.startsWith("MSG:")) {
-            try {
-                String json = rawMessage.substring(4);
-                Message incoming = gson.fromJson(json, Message.class);
-                if (incoming != null && incoming.getId() != null) {
-                    messageRepository.mergeIncoming(incoming, new MessageRepository.SaveCallback() {
-                        @Override
-                        public void onSaved(Message saved) {
-                            refreshUI();
-                            appendLog("Received report: [" + saved.getType() + "] " +
-                                    saved.getDescription().substring(0, Math.min(30, saved.getDescription().length())));
-                        }
-
-                        @Override
-                        public void onError(Exception error) {
-                            appendLog("Merge error: " + error.getMessage());
-                        }
-                    });
-                }
-            } catch (Exception e) {
-                appendLog("Failed to parse MSG: " + e.getMessage());
-            }
-
-        } else if (rawMessage.startsWith("IDS:")) {
-            String idsPart = rawMessage.substring(4);
-            Set<String> theirIds = new HashSet<>();
-            for (String id : idsPart.split(",")) {
-                if (!id.trim().isEmpty()) theirIds.add(id.trim());
-            }
-
-            Set<String> myIds = new HashSet<>();
-            for (Message m : messageStore.getAll()) {
-                myIds.add(m.getId());
-            }
-
-            // Person 2: SyncDiff.computeMissing
-            Set<String> weLack = SyncDiff.computeMissing(myIds, theirIds);
-            if (!weLack.isEmpty()) {
-                meshManager.sendTo(endpointId, "NEED:" + String.join(",", weLack));
-                appendLog("Requesting " + weLack.size() + " missing message(s).");
-            }
-
-            // Person 2: SyncDiff.computeOutgoing
-            Set<String> theyLack = SyncDiff.computeOutgoing(myIds, theirIds);
-            for (Message m : SendQueue.ordered(messageStore.getAll())) {
-                if (theyLack.contains(m.getId())) {
-                    meshManager.sendTo(endpointId, "MSG:" + gson.toJson(m));
-                }
-            }
-
-        } else if (rawMessage.startsWith("NEED:")) {
-            String needStr = rawMessage.substring(5);
-            Set<String> neededIds = new HashSet<>();
-            for (String id : needStr.split(",")) {
-                if (!id.trim().isEmpty()) neededIds.add(id.trim());
-            }
-
-            int sentCount = 0;
-            for (Message m : SendQueue.ordered(messageStore.getAll())) {
-                if (neededIds.contains(m.getId())) {
-                    meshManager.sendTo(endpointId, "MSG:" + gson.toJson(m));
-                    sentCount++;
-                }
-            }
-            appendLog("Sent " + sentCount + " requested report(s) to " + endpointId);
+        if (rawMessage == null || endpointId == null) {
+            return;
         }
+
+        try {
+            if (rawMessage.startsWith("TXT:")) {
+                appendLog("TXT from " + endpointId + ": "
+                        + preview(rawMessage.substring(TXT_PREFIX_LENGTH)));
+
+            } else if (rawMessage.startsWith("MSG:")) {
+                handleIncomingReport(endpointId, rawMessage.substring(MSG_PREFIX_LENGTH));
+
+            } else if (rawMessage.startsWith("IDS:")) {
+                handlePeerIds(endpointId, rawMessage.substring(IDS_PREFIX_LENGTH));
+
+            } else if (rawMessage.startsWith("NEED:")) {
+                handleNeed(endpointId, rawMessage.substring(NEED_PREFIX_LENGTH));
+            }
+        } catch (Exception e) {
+            appendLog("Ignored malformed mesh message from " + endpointId + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * MSG: validate, merge and persist. The report keeps its original id,
+     * timestamp and originDeviceId; nothing is regenerated during relay.
+     */
+    private void handleIncomingReport(String endpointId, String json) {
+        Message incoming;
+        try {
+            incoming = gson.fromJson(json, Message.class);
+        } catch (Exception e) {
+            appendLog("Failed to parse report from " + endpointId + ": " + e.getMessage());
+            return;
+        }
+
+        Message normalized = normalizeIncoming(incoming);
+        if (normalized == null) {
+            appendLog("Rejected malformed report from " + endpointId);
+            return;
+        }
+
+        messageRepository.saveWithMerge(normalized, false, new MessageRepository.SaveCallback() {
+            @Override
+            public void onSaved(Message saved, boolean changed) {
+                refreshUI();
+                appendLog("Received report (" + (changed ? "stored" : "already have this version")
+                        + "): [" + saved.getType() + " urgency " + saved.getUrgency() + "] "
+                        + preview(saved.getDescription()));
+            }
+
+            @Override
+            public void onError(Exception error) {
+                appendLog("Merge error: " + error.getMessage());
+            }
+        });
+    }
+
+    /**
+     * IDS: ask for what we lack and push what the peer lacks. This handler never
+     * sends IDS back, so two phones cannot ping-pong IDS forever.
+     */
+    private void handlePeerIds(String endpointId, String idsPart) {
+        Set<String> theirIds = parseIdList(idsPart);
+
+        messageRepository.computeDiff(theirIds, new MessageRepository.DiffCallback() {
+            @Override
+            public void onDiff(Set<String> missing, Set<String> outgoing, List<Message> messages) {
+                if (!missing.isEmpty()) {
+                    meshManager.sendTo(endpointId, "NEED:" + String.join(",", missing));
+                    appendLog("Requesting " + missing.size() + " missing message(s).");
+                }
+
+                int sentCount = 0;
+                for (Message message : messages) {
+                    if (outgoing.contains(message.getId())
+                            && meshManager.sendReport(endpointId, message.getId(),
+                            "MSG:" + gson.toJson(message))) {
+                        sentCount++;
+                    }
+                }
+
+                if (sentCount > 0) {
+                    appendLog("Sent " + sentCount + " report(s) the peer was missing.");
+                }
+            }
+
+            @Override
+            public void onError(Exception error) {
+                appendLog("IDS diff error: " + error.getMessage());
+            }
+        });
+    }
+
+    /** NEED: send only the requested reports, in send-priority order. */
+    private void handleNeed(String endpointId, String idsPart) {
+        Set<String> neededIds = parseIdList(idsPart);
+        if (neededIds.isEmpty()) {
+            return;
+        }
+
+        messageRepository.loadAll(new MessageRepository.SnapshotCallback() {
+            @Override
+            public void onSnapshot(MessageRepository.Snapshot snapshot) {
+                int sentCount = 0;
+                for (Message message : snapshot.getAll()) {
+                    if (neededIds.contains(message.getId())
+                            && meshManager.sendReport(endpointId, message.getId(),
+                            "MSG:" + gson.toJson(message))) {
+                        sentCount++;
+                    }
+                }
+                appendLog("Sent " + sentCount + " requested report(s) to " + endpointId);
+            }
+
+            @Override
+            public void onError(Exception error) {
+                appendLog("NEED handling error: " + error.getMessage());
+            }
+        });
     }
 
     // ========== CLOUD SYNC (Person 1 -> Person 3) ==========
 
     private void syncToServer() {
-        List<Message> allMessages = messageStore.getAll();
-        if (allMessages.isEmpty()) {
-            Toast.makeText(this, "No reports to sync.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        NetworkInfo net = cm.getActiveNetworkInfo();
+        NetworkInfo net = cm == null ? null : cm.getActiveNetworkInfo();
         if (net == null || !net.isConnected()) {
             Toast.makeText(this, "No internet connection. Sync when online.", Toast.LENGTH_SHORT).show();
             tvSyncStatus.setText("Sync: No connection");
             return;
         }
 
-        tvSyncStatus.setText("Syncing...");
-        appendLog("Uploading " + allMessages.size() + " report(s) to backend...");
+        messageRepository.loadAll(new MessageRepository.SnapshotCallback() {
+            @Override
+            public void onSnapshot(MessageRepository.Snapshot snapshot) {
+                if (snapshot.size() == 0) {
+                    Toast.makeText(MainActivity.this, "No reports to sync.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
 
-        cloudSync.upload(allMessages, result -> runOnUiThread(() -> {
-            tvSyncStatus.setText(result);
-            appendLog(result);
-            Toast.makeText(MainActivity.this, result, Toast.LENGTH_SHORT).show();
-        }));
+                tvSyncStatus.setText("Syncing...");
+                appendLog("Uploading " + snapshot.size() + " report(s) to "
+                        + CloudSync.getBaseUrl() + "...");
+
+                cloudSync.upload(snapshot.getAll(), result -> runOnUiThread(() -> {
+                    tvSyncStatus.setText(result);
+                    appendLog(result);
+                    Toast.makeText(MainActivity.this, result, Toast.LENGTH_SHORT).show();
+                }));
+            }
+
+            @Override
+            public void onError(Exception error) {
+                appendLog("Cannot read reports: " + error.getMessage());
+            }
+        });
     }
 
     // ========== MeshManager Callbacks ==========
@@ -544,17 +701,22 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
             tvConnectedDevices.setText("Connected Devices: " + meshManager.getConnectedCount());
             appendLog("Device connected: " + deviceName);
 
-            // Handshake: auto-send our IDs (ordered by urgency)
-            List<Message> ordered = SendQueue.ordered(messageStore.getAll());
-            if (!ordered.isEmpty()) {
-                StringBuilder ids = new StringBuilder("IDS:");
-                for (int i = 0; i < ordered.size(); i++) {
-                    if (i > 0) ids.append(",");
-                    ids.append(ordered.get(i).getId());
+            // One bounded handshake per connection: advertise our ids once.
+            messageRepository.loadAll(new MessageRepository.SnapshotCallback() {
+                @Override
+                public void onSnapshot(MessageRepository.Snapshot snapshot) {
+                    if (snapshot.size() == 0) {
+                        return;
+                    }
+                    meshManager.sendTo(endpointId, buildIdMessage(snapshot.getAll()));
+                    appendLog("Auto-sent " + snapshot.size() + " ID(s) to peer.");
                 }
-                meshManager.sendTo(endpointId, ids.toString());
-                appendLog("Auto-sent " + ordered.size() + " ID(s) to peer.");
-            }
+
+                @Override
+                public void onError(Exception error) {
+                    appendLog("Cannot advertise ids: " + error.getMessage());
+                }
+            });
         });
     }
 
@@ -590,10 +752,111 @@ public class MainActivity extends AppCompatActivity implements MeshManager.MeshC
         });
     }
 
+    // ========== Helpers ==========
+
+    /**
+     * Applies the shared field rules to a report that arrived over the mesh:
+     * blank id is rejected, urgency is clamped to 1-5, unknown type/status are
+     * normalized, and a blank description becomes a safe placeholder (the
+     * backend rejects empty descriptions). Ids, timestamps and the origin device
+     * are preserved so relay never forges a report.
+     */
+    private Message normalizeIncoming(Message incoming) {
+        if (incoming == null) {
+            return null;
+        }
+
+        String id = incoming.getId();
+        if (id == null || id.trim().isEmpty()) {
+            return null;
+        }
+
+        String type = TYPE_RESOURCE.equalsIgnoreCase(incoming.getType())
+                ? TYPE_RESOURCE
+                : TYPE_NEED;
+
+        String status = STATUS_RESOLVED.equalsIgnoreCase(incoming.getStatus())
+                ? STATUS_RESOLVED
+                : STATUS_OPEN;
+
+        String description = incoming.getDescription() == null
+                ? ""
+                : incoming.getDescription().trim();
+        if (description.isEmpty()) {
+            description = NO_DESCRIPTION;
+        }
+
+        String origin = incoming.getOriginDeviceId();
+        if (origin == null || origin.trim().isEmpty()) {
+            origin = UNKNOWN_ORIGIN;
+        }
+
+        long timestamp = incoming.getTimestamp() > 0
+                ? incoming.getTimestamp()
+                : System.currentTimeMillis();
+
+        return new Message(
+                id,
+                type,
+                Math.min(5, Math.max(1, incoming.getUrgency())),
+                description,
+                incoming.getLatitude(),
+                incoming.getLongitude(),
+                timestamp,
+                origin,
+                status
+        );
+    }
+
+    private Set<String> parseIdList(String csv) {
+        Set<String> ids = new HashSet<>();
+        if (csv == null) {
+            return ids;
+        }
+        for (String id : csv.split(",")) {
+            String trimmed = id.trim();
+            if (!trimmed.isEmpty()) {
+                ids.add(trimmed);
+            }
+        }
+        return ids;
+    }
+
+    private String buildIdMessage(List<Message> messages) {
+        StringBuilder builder = new StringBuilder("IDS:");
+        for (int i = 0; i < messages.size(); i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(messages.get(i).getId());
+        }
+        return builder.toString();
+    }
+
+    private String preview(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= 30 ? text : text.substring(0, 30) + "...";
+    }
+
+    private String shortDeviceSuffix() {
+        if (deviceId != null && deviceId.length() >= 4) {
+            return deviceId.substring(0, 4);
+        }
+        return String.valueOf(System.currentTimeMillis() % 10000);
+    }
+
     private void appendLog(String message) {
-        String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date());
+        String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                .format(new java.util.Date());
         if (tvLog != null) {
             tvLog.append("[" + time + "] " + message + "\n");
+            // Keep the newest line visible: the log scrolls inside a fixed-height
+            // box, so appending alone leaves it below the fold.
+            if (logScroll != null) {
+                logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+            }
         }
         Log.d(TAG, message);
     }

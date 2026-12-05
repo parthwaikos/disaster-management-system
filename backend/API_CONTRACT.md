@@ -160,6 +160,28 @@ Ordering: `ORDER BY urgency DESC, timestamp DESC, id ASC`.
 Repeated or malformed values (`?status=open`, `?urgency=abc`, `?urgency=7`, `?status=OPEN&status=RESOLVED`)
 are a `400`, never silently ignored.
 
+### 2.5 `PATCH /api/messages/:id`
+
+The dashboard's dispatch / close action. Only `status` is writable: it is the one field the console
+owns that the mesh contract already carries, so an operator action can never overwrite a fresher
+description, location or urgency reported by a phone.
+
+```json
+{ "status": "RESOLVED" }
+```
+
+Response `200`: `{ "success": true, "message": { ...the updated nine-field report } }`
+
+| Case | Response |
+|---|---|
+| `status` is `OPEN` or `RESOLVED` and the id exists | `200`, row updated |
+| any other status (`DISPATCHED`, `RESCUED`, `open`, missing) | `400`, nothing written |
+| unknown id | `404`, no row created |
+
+The dashboard's own states collapse onto this contract before the request: `DISPATCHED` and
+`ON SCENE` are sent as `OPEN`, `RESCUED` as `RESOLVED`. Which unit was assigned is console-only
+state and is not persisted; a page reload loses it.
+
 ---
 
 ## 3. Error format

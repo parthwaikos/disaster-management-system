@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Disaster Mesh — Android app download</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --card: #ffffff;
+    --text: #212121;
+    --muted: #616161;
+    --primary: #d32f2f;
+    --border: #e5e5e2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 4px; color: var(--primary); text-align: center; }
+  .sub { text-align: center; color: var(--muted); margin: 0 0 24px; font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 16px;
+    background: var(--primary);
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    font-size: 17px;
+    font-weight: 600;
+    border-radius: 8px;
+  }
+  .btn:active { background: #b71c1c; }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    justify-content: center;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  ol { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 8px; font-size: 14px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    word-break: break-all;
+    color: var(--muted);
+  }
+  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Disaster Mesh</h1>
+  <p class="sub">Offline-first emergency reporting for Android</p>
+
+  <div class="card">
+    <a class="btn" href="disaster-mesh.apk" download="disaster-mesh.apk">Download APK</a>
+    <div class="meta">
+      <span>8.3 MB</span>
+      <span>Android 8.0+</span>
+      <span>Debug build</span>
+    </div>
+    <p class="note">
+      If Android asks, allow your browser to install unknown apps. This build is
+      not on the Play Store.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Install</h2>
+    <ol>
+      <li>Tap <strong>Download APK</strong> and open the downloaded file.</li>
+      <li>Allow "install unknown apps" for your browser when prompted.</li>
+      <li>Open <strong>Disaster Mesh</strong> and grant Bluetooth, Nearby devices and location access.</li>
+      <li>Tap <strong>Start Mesh Network</strong> on every phone you want to link.</li>
+    </ol>
+    <p class="note">
+      Reports travel phone-to-phone over Nearby, so the app keeps working with no
+      internet. "Sync to Server" only works on the same Wi-Fi as the laptop
+      running the backend.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Checksum (SHA-256)</h2>
+    <code>8c04d8d87274b1aba84b82a5bab284c5318118b1b30517473efcf325c0fc1abb</code>
+  </div>
+</main>
+</body>
+</html>

@@ -173,6 +173,28 @@ function validateListFilters(query) {
   return { valid: errors.length === 0, errors, filters };
 }
 
+/**
+ * Validates the dashboard's `PATCH /api/messages/:id` body.
+ *
+ * The dashboard's operator vocabulary (INCOMING / DISPATCHED / ON SCENE /
+ * RESCUED) is wider than the stored contract (OPEN / RESOLVED). The dashboard
+ * translates before sending, so anything else is a caller bug and is rejected
+ * rather than coerced to a default.
+ *
+ * @returns {{ valid: boolean, errors: string[], status?: string }}
+ */
+function validateStatusUpdate(body) {
+  if (!isPlainObject(body)) {
+    return { valid: false, errors: ['request body must be a JSON object'] };
+  }
+
+  if (!STATUSES.includes(body.status)) {
+    return { valid: false, errors: [`status must be one of ${STATUSES.join(', ')}`] };
+  }
+
+  return { valid: true, errors: [], status: body.status };
+}
+
 module.exports = {
   MAX_SAFE_TIMESTAMP,
   LIMITS,
@@ -183,4 +205,5 @@ module.exports = {
   validateMessage,
   validateSyncBody,
   validateListFilters,
+  validateStatusUpdate,
 };

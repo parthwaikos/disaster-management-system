@@ -1,88 +1,112 @@
-
 package com.disastermesh.meshapp;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+/**
+ * Canonical merge policy for two versions of the same report id.
+ *
+ * <p>This is the Android twin of {@code backend/src/merge.js}: both layers must
+ * pick the same winner or phones and the server can disagree about a report.
+ * The policy is a total order, so the result does not depend on arrival order
+ * (it is commutative, associative and idempotent):
+ *
+ * <ol>
+ *   <li>Greater timestamp wins (milliseconds).</li>
+ *   <li>Equal timestamp: RESOLVED beats OPEN.</li>
+ *   <li>Equal status: greater description wins.</li>
+ *   <li>Equal description: originDeviceId, type, urgency, latitude, longitude.</li>
+ * </ol>
+ *
+ * <p>This replaced Person 2's original "last arrival wins" fallback, which was
+ * not commutative and could let two relays end up with different coordinates
+ * for one id.
+ *
+ * <p>The store is deliberately stateless: Room is the only source of truth, the
+ * repository asks this class which version wins and persists the result.
+ */
+public final class MessageStore {
 
-public class MessageStore {
+    private static final int STATUS_UNKNOWN = -1;
+    private static final int STATUS_OPEN = 0;
+    private static final int STATUS_RESOLVED = 1;
 
-    private final Map<String, Message> byId = new HashMap<>();
+    private static final String STATUS_OPEN_NAME = "OPEN";
+    private static final String STATUS_RESOLVED_NAME = "RESOLVED";
 
-    public List<Message> getAll() {
-        return new ArrayList<>(byId.values());
+    private MessageStore() {
     }
 
-    public Message getById(String id) {
-        return byId.get(id);
-    }
-
-    public Message merge(Message incoming, Message existing) {
+    /**
+     * Returns the winning version for one report id. {@code existing} is the
+     * version currently persisted (or {@code null}); {@code incoming} is the new
+     * version (or {@code null}). Never mutates its arguments.
+     */
+    public static Message merge(Message existing, Message incoming) {
         if (existing == null) {
             return incoming;
         }
-
-        Message winnerByTime;
-
-        if (incoming.getTimestamp() > existing.getTimestamp()) {
-            winnerByTime = incoming;
-        } else if (incoming.getTimestamp() < existing.getTimestamp()) {
-            winnerByTime = existing;
-        } else {
-            winnerByTime = pickTie(incoming, existing);
-        }
-
-        return protectResolved(winnerByTime, incoming, existing);
-    }
-
-    private Message pickTie(Message a, Message b) {
-        if ("RESOLVED".equals(a.getStatus())
-                && !"RESOLVED".equals(b.getStatus())) {
-            return a;
-        }
-
-        if ("RESOLVED".equals(b.getStatus())
-                && !"RESOLVED".equals(a.getStatus())) {
-            return b;
-        }
-
-        String descriptionA = a.getDescription() == null
-                ? ""
-                : a.getDescription();
-
-        String descriptionB = b.getDescription() == null
-                ? ""
-                : b.getDescription();
-
-        return descriptionA.compareTo(descriptionB) >= 0 ? a : b;
-    }
-
-    private Message protectResolved(
-            Message winner,
-            Message incoming,
-            Message existing
-    ) {
-        if ("RESOLVED".equals(existing.getStatus())
-                && "OPEN".equals(incoming.getStatus())
-                && incoming.getTimestamp() < existing.getTimestamp()) {
+        if (incoming == null) {
             return existing;
         }
-
-        return winner;
+        return compare(incoming, existing) > 0 ? incoming : existing;
     }
 
-    public void mergeIncomingList(List<Message> incomingMessages) {
-        for (Message incoming : incomingMessages) {
-            Message existing = byId.get(incoming.getId());
-
-            Message winner = merge(incoming, existing);
-
-            byId.put(incoming.getId(), winner);
+    /**
+     * Total order over two versions of a report.
+     *
+     * @return a positive value when {@code a} wins, a negative value when
+     *         {@code b} wins, 0 when every contract field is equal.
+     */
+    public static int compare(Message a, Message b) {
+        int byTimestamp = Long.compare(a.getTimestamp(), b.getTimestamp());
+        if (byTimestamp != 0) {
+            return byTimestamp;
         }
+
+        int byStatus = Integer.compare(statusRank(a.getStatus()), statusRank(b.getStatus()));
+        if (byStatus != 0) {
+            return byStatus;
+        }
+
+        int byDescription = compareText(a.getDescription(), b.getDescription());
+        if (byDescription != 0) {
+            return byDescription;
+        }
+
+        int byOrigin = compareText(a.getOriginDeviceId(), b.getOriginDeviceId());
+        if (byOrigin != 0) {
+            return byOrigin;
+        }
+
+        int byType = compareText(a.getType(), b.getType());
+        if (byType != 0) {
+            return byType;
+        }
+
+        int byUrgency = Integer.compare(a.getUrgency(), b.getUrgency());
+        if (byUrgency != 0) {
+            return byUrgency;
+        }
+
+        int byLatitude = Double.compare(a.getLatitude(), b.getLatitude());
+        if (byLatitude != 0) {
+            return byLatitude;
+        }
+
+        return Double.compare(a.getLongitude(), b.getLongitude());
     }
 
-    public void clearForTests() {
-        byId.clear();
+    private static int statusRank(String status) {
+        if (STATUS_RESOLVED_NAME.equals(status)) {
+            return STATUS_RESOLVED;
+        }
+        if (STATUS_OPEN_NAME.equals(status)) {
+            return STATUS_OPEN;
+        }
+        return STATUS_UNKNOWN;
+    }
+
+    private static int compareText(String a, String b) {
+        String left = a == null ? "" : a;
+        String right = b == null ? "" : b;
+        return Integer.compare(left.compareTo(right), 0);
     }
 }

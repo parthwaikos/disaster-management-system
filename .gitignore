@@ -23,3 +23,6 @@ backend/.env
 npm-debug.log*
 *.log
 coverage/
+
+# Large build artifact: the APK is published at https://disaster-mesh-apk-mcmaz5.freebuff.site
+deploy/public/*.apk

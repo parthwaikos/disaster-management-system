@@ -1,21 +1,29 @@
 'use strict';
 
 /**
- * The four required endpoints. No other routes exist.
+ * The required endpoints. No other routes exist.
  *
  *   GET  /            health string
  *   POST /api/messages insert or merge one report
  *   POST /api/sync     bulk upload from the Android app
  *   GET  /api/messages dashboard read path
+ *   PATCH /api/messages/:id  dashboard status write (OPEN / RESOLVED)
  */
 
 const express = require('express');
 
-const { validateMessage, validateSyncBody, validateListFilters } = require('../validation');
+const {
+  LIMITS,
+  validateMessage,
+  validateSyncBody,
+  validateListFilters,
+  validateStatusUpdate,
+} = require('../validation');
 const {
   storeMessage,
   syncMessages,
   listMessages,
+  updateStatus,
 } = require('../services/messageService');
 const logger = require('../logger');
 
@@ -99,6 +107,41 @@ function createMessageRouter(pool) {
       const messages = await listMessages(pool, filters);
       // Person 4 expects a top-level array, never a wrapper object.
       return res.status(200).json(messages);
+    })
+  );
+
+  /* -------------------------------------------------- dashboard status write */
+
+  router.patch(
+    '/messages/:id',
+    asyncHandler(async (req, res) => {
+      const id = req.params.id;
+
+      if (typeof id !== 'string' || id.trim() === '' || id.length > LIMITS.id) {
+        return res.status(400).json({ success: false, error: 'Invalid message id' });
+      }
+
+      const { valid, errors, status } = validateStatusUpdate(req.body);
+
+      if (!valid) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid status update',
+          details: errors,
+        });
+      }
+
+      const message = await updateStatus(pool, id, status);
+
+      if (!message) {
+        // A report the phones have not uploaded yet is not an error the
+        // dashboard can fix, so it must not invent a row here.
+        return res.status(404).json({ success: false, error: 'Message not found' });
+      }
+
+      logger.info(`PATCH: ${id} -> ${status}`);
+
+      return res.status(200).json({ success: true, message });
     })
   );
 

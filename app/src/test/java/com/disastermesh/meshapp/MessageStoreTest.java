@@ -1,21 +1,19 @@
-
 package com.disastermesh.meshapp;
 
 import org.junit.Test;
 
-import java.util.Arrays;
-import java.util.Collections;
-
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 
 public class MessageStoreTest {
 
-    private Message msg(String id, long timestamp, String status) {
+    private Message msg(String id, long timestamp, String status, String description) {
         return new Message(
                 id,
                 "NEED",
                 5,
-                "test",
+                description,
                 18.5,
                 73.8,
                 timestamp,
@@ -24,78 +22,84 @@ public class MessageStoreTest {
         );
     }
 
-    private Message msg(long timestamp, String status) {
-        return msg("id1", timestamp, status);
-    }
-
-    private Message msg(long timestamp) {
-        return msg("id1", timestamp, "OPEN");
+    private Message msg(String id, long timestamp, String status) {
+        return msg(id, timestamp, status, "test");
     }
 
     @Test
-    public void mergingSameMessageTwiceDoesNotDuplicate() {
-        MessageStore store = new MessageStore();
-        Message message = msg(1000L);
-
-        store.mergeIncomingList(Collections.singletonList(message));
-        store.mergeIncomingList(Collections.singletonList(message));
-
-        assertEquals(1, store.getAll().size());
+    public void emptyDatabaseAcceptsIncoming() {
+        Message incoming = msg("id1", 1000L, "OPEN");
+        assertSame(incoming, MessageStore.merge(null, incoming));
     }
 
     @Test
     public void newerTimestampWins() {
-        MessageStore store = new MessageStore();
+        Message older = msg("id1", 1000L, "OPEN");
+        Message newer = msg("id1", 2000L, "RESOLVED");
 
-        store.mergeIncomingList(
-                Collections.singletonList(msg(1000L, "OPEN"))
-        );
-
-        store.mergeIncomingList(
-                Collections.singletonList(msg(2000L, "RESOLVED"))
-        );
-
-        assertEquals("RESOLVED", store.getById("id1").getStatus());
-        assertEquals(2000L, store.getById("id1").getTimestamp());
-    }
-
-    @Test
-    public void mergeOrderDoesNotChangeResult() {
-        Message older = new Message(
-                "id1", "NEED", 5, "old",
-                18.5, 73.8, 1000L, "dev1", "OPEN"
-        );
-
-        Message newer = new Message(
-                "id1", "NEED", 5, "new",
-                18.5, 73.8, 2000L, "dev1", "OPEN"
-        );
-
-        MessageStore storeAB = new MessageStore();
-        storeAB.mergeIncomingList(Arrays.asList(older, newer));
-
-        MessageStore storeBA = new MessageStore();
-        storeBA.mergeIncomingList(Arrays.asList(newer, older));
-
-        assertEquals(
-                storeAB.getById("id1"),
-                storeBA.getById("id1")
-        );
+        assertEquals(newer, MessageStore.merge(older, newer));
+        assertEquals(newer, MessageStore.merge(newer, older));
     }
 
     @Test
     public void olderOpenDoesNotOverrideNewerResolved() {
-        MessageStore store = new MessageStore();
+        Message resolved = msg("id1", 2000L, "RESOLVED");
+        Message olderOpen = msg("id1", 1000L, "OPEN");
 
-        store.mergeIncomingList(
-                Collections.singletonList(msg(2000L, "RESOLVED"))
-        );
+        assertEquals(resolved, MessageStore.merge(resolved, olderOpen));
+    }
 
-        store.mergeIncomingList(
-                Collections.singletonList(msg(1000L, "OPEN"))
-        );
+    @Test
+    public void newerOpenMayReopenResolvedReport() {
+        Message resolved = msg("id1", 1000L, "RESOLVED");
+        Message newerOpen = msg("id1", 2000L, "OPEN");
 
-        assertEquals("RESOLVED", store.getById("id1").getStatus());
-        assertEquals(2000L, store.getById("id1").getTimestamp());
+        // RESOLVED is not terminal: a genuinely newer transition wins, exactly as
+        // the backend's merge.js decides.
+        assertEquals(newerOpen, MessageStore.merge(resolved, newerOpen));
+    }
+
+    @Test
+    public void equalTimestampResolvedBeatsOpen() {
+        Message open = msg("id1", 1000L, "OPEN");
+        Message resolved = msg("id1", 1000L, "RESOLVED");
+
+        assertEquals(resolved, MessageStore.merge(open, resolved));
+        assertEquals(resolved, MessageStore.merge(resolved, open));
+    }
+
+    @Test
+    public void mergeIsOrderIndependent() {
+        Message a = msg("id1", 2000L, "OPEN", "bravo");
+        Message b = msg("id1", 2000L, "OPEN", "alpha");
+
+        assertEquals(MessageStore.merge(a, b), MessageStore.merge(b, a));
+    }
+
+    @Test
+    public void equalTimestampAndStatusUsesDeterministicTieBreak() {
+        Message first = new Message("id1", "NEED", 5, "test",
+                18.5, 73.8, 1000L, "devA", "OPEN");
+        Message second = new Message("id1", "NEED", 5, "test",
+                19.5, 73.8, 1000L, "devB", "OPEN");
+
+        Message winner = MessageStore.merge(first, second);
+
+        assertEquals(MessageStore.merge(second, first), winner);
+    }
+
+    @Test
+    public void identicalVersionsKeepExistingInstance() {
+        Message existing = msg("id1", 1000L, "OPEN");
+        Message same = msg("id1", 1000L, "OPEN");
+
+        assertSame(existing, MessageStore.merge(existing, same));
+    }
+
+    @Test
+    public void nullIncomingKeepsExisting() {
+        Message existing = msg("id1", 1000L, "OPEN");
+        assertSame(existing, MessageStore.merge(existing, null));
+        assertNull(MessageStore.merge(null, null));
     }
 }

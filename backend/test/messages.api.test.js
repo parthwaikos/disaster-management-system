@@ -309,3 +309,57 @@ test('CORS: the dashboard origin on :3001 is allowed', async () => {
   assert.equal(preflight.headers['access-control-allow-origin'], '*');
   assert.match(preflight.headers['access-control-allow-methods'], /POST/);
 });
+
+/* --------------------------------------------- dashboard status write (PATCH) */
+
+test('API-25 PATCH /api/messages/:id resolves an open report', async () => {
+  await request(app).post('/api/messages').send(first).expect(200);
+
+  const response = await request(app)
+    .patch(`/api/messages/${first.id}`)
+    .send({ status: 'RESOLVED' })
+    .expect(200);
+
+  assert.equal(response.body.success, true);
+  assert.equal(response.body.message.status, 'RESOLVED');
+
+  const rows = await pool.query('SELECT status FROM messages WHERE id = $1', [first.id]);
+  assert.equal(rows.rows[0].status, 'RESOLVED');
+});
+
+test('API-25b PATCH changes nothing except status', async () => {
+  await request(app).post('/api/messages').send(first).expect(200);
+
+  const response = await request(app)
+    .patch(`/api/messages/${first.id}`)
+    .send({ status: 'RESOLVED', description: 'dashboard overwrite', urgency: 1 })
+    .expect(200);
+
+  assert.deepEqual(response.body.message, { ...first, status: 'RESOLVED' });
+});
+
+test('API-25c PATCH rejects an operator status the store does not carry', async () => {
+  await request(app).post('/api/messages').send(first).expect(200);
+
+  for (const body of [{ status: 'DISPATCHED' }, { status: 'RESCUED' }, { status: 'open' }, {}]) {
+    const response = await request(app)
+      .patch(`/api/messages/${first.id}`)
+      .send(body)
+      .expect(400);
+    assert.equal(response.body.success, false);
+  }
+
+  const rows = await pool.query('SELECT status FROM messages WHERE id = $1', [first.id]);
+  assert.equal(rows.rows[0].status, first.status, 'a rejected PATCH leaves the row alone');
+});
+
+test('API-25d PATCH on an unknown id returns 404 and invents no row', async () => {
+  const response = await request(app)
+    .patch('/api/messages/msg_missing')
+    .send({ status: 'RESOLVED' })
+    .expect(404);
+
+  assert.equal(response.body.success, false);
+  const rows = await pool.query('SELECT count(*)::int AS n FROM messages');
+  assert.equal(rows.rows[0].n, 0, 'a dashboard write never creates a report');
+});

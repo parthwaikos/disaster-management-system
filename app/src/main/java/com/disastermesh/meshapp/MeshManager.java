@@ -20,9 +20,13 @@ import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
 import com.google.android.gms.nearby.connection.Strategy;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,6 +38,9 @@ import java.util.Set;
  * - Managing connections (accept, track, disconnect).
  * - Sending and receiving byte payloads (UTF-8).
  * - Multi-hop message relay protocol (IDS/NEED/MSG/TXT).
+ * - Per-peer report deduplication through {@link MessageDeduplicator}: report
+ *   payloads are reserved before sending, marked sent on transfer completion and
+ *   released on failure so a retry is possible.
  *
  * Uses Strategy.P2P_CLUSTER for multi-device mesh topology.
  */
@@ -51,6 +58,25 @@ public class MeshManager {
 
     // Track endpoints we've already requested connection to (prevent duplicates)
     private final Set<String> pendingEndpoints = new HashSet<>();
+
+    // Person 2's deduplicator, driving the real report send path
+    private final MessageDeduplicator deduplicator = new MessageDeduplicator();
+
+    //
+    // Nearby does not expose the payload id of an outgoing payload (sendPayload
+    // returns Task<Void>), so transfer updates are matched to the reservations
+    // queued for that peer in send order. Control messages (IDS/NEED) also take a
+    // slot so they cannot be mistaken for a report.
+    private final Map<String, Deque<PendingSend>> pendingByEndpoint = new HashMap<>();
+
+    private static final class PendingSend {
+        /** Report id, or null when the queued payload is a control message. */
+        final String messageId;
+
+        PendingSend(String messageId) {
+            this.messageId = messageId;
+        }
+    }
 
     private boolean isAdvertising = false;
     private boolean isDiscovering = false;
@@ -250,6 +276,11 @@ public class MeshManager {
                 public void onDisconnected(@NonNull String endpointId) {
                     connectedEndpoints.remove(endpointId);
                     pendingEndpoints.remove(endpointId);
+
+                    // Expire per-peer send state so a reconnect can send again
+                    deduplicator.clearDevice(endpointId);
+                    clearPending(endpointId);
+
                     callback.onLog("Disconnected from: " + endpointId);
                     callback.onDeviceDisconnected(endpointId);
                     updateStatus();
@@ -275,9 +306,15 @@ public class MeshManager {
         @Override
         public void onPayloadTransferUpdate(@NonNull String endpointId,
                                             @NonNull PayloadTransferUpdate update) {
-            // Log transfer progress for large payloads
             if (update.getStatus() == PayloadTransferUpdate.Status.SUCCESS) {
-                Log.d(TAG, "Payload transfer complete from: " + endpointId);
+                Log.d(TAG, "Payload transfer complete with: " + endpointId);
+                completePendingReport(endpointId);
+                return;
+            }
+
+            if (update.getStatus() == PayloadTransferUpdate.Status.FAILURE
+                    || update.getStatus() == PayloadTransferUpdate.Status.CANCELED) {
+                failPendingReport(endpointId);
             }
         }
     };
@@ -288,19 +325,130 @@ public class MeshManager {
      * Send a UTF-8 string message to a specific endpoint.
      */
     public void sendTo(String endpointId, String message) {
+        if (message == null) {
+            return;
+        }
+
         if (!connectedEndpoints.contains(endpointId)) {
             callback.onLog("Cannot send: not connected to " + endpointId);
             return;
         }
 
         byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
+        PendingSend control = enqueue(endpointId, null);
         Nearby.getConnectionsClient(context)
                 .sendPayload(endpointId, Payload.fromBytes(bytes))
                 .addOnSuccessListener(unused ->
                         Log.d(TAG, "Sent to " + endpointId + ": " +
                                 message.substring(0, Math.min(50, message.length()))))
-                .addOnFailureListener(e ->
-                        callback.onLog("Send failed to " + endpointId + ": " + e.getMessage()));
+                .addOnFailureListener(e -> {
+                    dequeue(endpointId, control);
+                    callback.onLog("Send failed to " + endpointId + ": " + e.getMessage());
+                });
+    }
+
+    /**
+     * Sends one report payload to one peer through the deduplicator.
+     *
+     * <p>Transport completion is not proof that the receiver persisted the
+     * report; the reservation is completed on Nearby transfer success and
+     * released on failure so the report can be retried. Sending the same report
+     * to a second peer is always allowed.
+     *
+     * @return true when the payload was handed to Nearby
+     */
+    public boolean sendReport(String endpointId, String messageId, String payload) {
+        if (endpointId == null || messageId == null
+                || messageId.trim().isEmpty() || payload == null) {
+            return false;
+        }
+
+        if (!connectedEndpoints.contains(endpointId)) {
+            callback.onLog("Cannot send report: not connected to " + endpointId);
+            return false;
+        }
+
+        if (!deduplicator.tryBeginSend(endpointId, messageId)) {
+            callback.onLog("Report already sent or in flight to " + endpointId);
+            return false;
+        }
+
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        PendingSend pending = enqueue(endpointId, messageId);
+        Nearby.getConnectionsClient(context)
+                .sendPayload(endpointId, Payload.fromBytes(bytes))
+                .addOnSuccessListener(unused ->
+                        Log.d(TAG, "Report queued for " + endpointId + ": " + messageId))
+                .addOnFailureListener(e -> {
+                    dequeue(endpointId, pending);
+                    deduplicator.markFailed(endpointId, messageId);
+                    callback.onLog("Report send failed to " + endpointId + ": " + e.getMessage());
+                });
+
+        return true;
+    }
+
+    private void completePendingReport(String endpointId) {
+        PendingSend pending = poll(endpointId);
+        if (pending == null || pending.messageId == null) {
+            return;
+        }
+
+        deduplicator.markSent(endpointId, pending.messageId);
+        callback.onLog("Report delivered to " + endpointId);
+    }
+
+    private void failPendingReport(String endpointId) {
+        PendingSend pending = poll(endpointId);
+        if (pending == null || pending.messageId == null) {
+            return;
+        }
+
+        deduplicator.markFailed(endpointId, pending.messageId);
+        callback.onLog("Report transfer failed to " + endpointId + "; will retry");
+    }
+
+    private PendingSend enqueue(String endpointId, String messageId) {
+        PendingSend pending = new PendingSend(messageId);
+        synchronized (pendingByEndpoint) {
+            pendingByEndpoint
+                    .computeIfAbsent(endpointId, key -> new ArrayDeque<>())
+                    .addLast(pending);
+        }
+        return pending;
+    }
+
+    private void dequeue(String endpointId, PendingSend pending) {
+        synchronized (pendingByEndpoint) {
+            Deque<PendingSend> queue = pendingByEndpoint.get(endpointId);
+            if (queue == null) {
+                return;
+            }
+            queue.remove(pending);
+            if (queue.isEmpty()) {
+                pendingByEndpoint.remove(endpointId);
+            }
+        }
+    }
+
+    private PendingSend poll(String endpointId) {
+        synchronized (pendingByEndpoint) {
+            Deque<PendingSend> queue = pendingByEndpoint.get(endpointId);
+            if (queue == null) {
+                return null;
+            }
+            PendingSend pending = queue.pollFirst();
+            if (queue.isEmpty()) {
+                pendingByEndpoint.remove(endpointId);
+            }
+            return pending;
+        }
+    }
+
+    private void clearPending(String endpointId) {
+        synchronized (pendingByEndpoint) {
+            pendingByEndpoint.remove(endpointId);
+        }
     }
 
     /**
@@ -346,6 +494,10 @@ public class MeshManager {
         }
         connectedEndpoints.clear();
         pendingEndpoints.clear();
+        synchronized (pendingByEndpoint) {
+            pendingByEndpoint.clear();
+        }
+        deduplicator.clearAll();
         callback.onLog("Disconnected from all devices.");
         updateStatus();
     }

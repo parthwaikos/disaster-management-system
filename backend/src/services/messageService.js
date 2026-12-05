@@ -56,6 +56,12 @@ const UPDATE_SQL = `
 
 const SELECT_SQL = `SELECT ${TO_JSON_COLUMNS} FROM messages WHERE id = $1`;
 
+const UPDATE_STATUS_SQL = `
+  UPDATE messages SET status = $2
+  WHERE id = $1
+  RETURNING ${TO_JSON_COLUMNS}
+`;
+
 const rowParams = (row) => [
   row.id,
   row.type,
@@ -197,9 +203,31 @@ async function listMessages(pool, filters = {}) {
   return rows.map(toJson);
 }
 
+/**
+ * PATCH /api/messages/:id -- the dashboard's dispatch / close action.
+ *
+ * Only `status` is writable. It is the one field the dashboard owns that the
+ * mesh contract already carries, so an operator action can never overwrite a
+ * fresher description, location or urgency that a phone reported.
+ *
+ * A single UPDATE is atomic on its own, so no transaction or advisory lock is
+ * needed: there is nothing to read-compare-write here, and a concurrent sync
+ * either runs before this statement or after it.
+ *
+ * @param {import('pg').Pool} pool
+ * @param {string} id
+ * @param {'OPEN'|'RESOLVED'} status validated status
+ * @returns {Promise<object|null>} updated message, or null when the id is unknown
+ */
+async function updateStatus(pool, id, status) {
+  const { rows } = await pool.query(UPDATE_STATUS_SQL, [id, status]);
+  return rows.length > 0 ? toJson(rows[0]) : null;
+}
+
 module.exports = {
   upsertMessage,
   storeMessage,
   syncMessages,
   listMessages,
+  updateStatus,
 };

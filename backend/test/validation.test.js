@@ -7,6 +7,7 @@ const {
   validateMessage,
   validateSyncBody,
   validateListFilters,
+  validateStatusUpdate,
   MAX_SAFE_TIMESTAMP,
 } = require('../src/validation');
 
@@ -175,6 +176,36 @@ test('validation: invalid list filters are rejected', () => {
   for (const query of invalid) {
     const result = validateListFilters(query);
     assert.equal(result.valid, false, `${JSON.stringify(query)} must be rejected`);
+    assert.ok(result.errors.length > 0);
+  }
+});
+
+test('validation: a status update accepts the two contract statuses', () => {
+  for (const status of ['OPEN', 'RESOLVED']) {
+    const result = validateStatusUpdate({ status });
+    assert.equal(result.valid, true, `${status} must be accepted`);
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.status, status);
+  }
+});
+
+test('validation: a status update rejects anything else', () => {
+  const invalid = [
+    undefined,
+    null,
+    'OPEN',
+    [],
+    {},
+    { status: 'open' },
+    { status: 'RESCUED' },
+    { status: 'DISPATCHED' },
+    { status: '' },
+    { status: 1 },
+  ];
+
+  for (const body of invalid) {
+    const result = validateStatusUpdate(body);
+    assert.equal(result.valid, false, `${JSON.stringify(body)} must be rejected`);
     assert.ok(result.errors.length > 0);
   }
 });
