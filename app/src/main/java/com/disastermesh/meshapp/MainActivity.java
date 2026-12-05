@@ -55,8 +55,7 @@ public class MainActivity extends AppCompatActivity {
                 database,
                 messageStore
         );
-
-        messageRepository.loadAll(new MessageRepository.LoadCallback() {
+        messageRepository.getAllReports(new MessageRepository.LoadCallback() {
 
             @Override
             public void onLoaded(List<Message> messages) {

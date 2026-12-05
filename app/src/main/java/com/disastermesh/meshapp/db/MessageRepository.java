@@ -14,16 +14,32 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 public class MessageRepository {
 
+    // Result of a save operation
+    public enum SaveOutcome {
+        INSERTED,
+        ALREADY_EXISTS,
+        MERGED
+    }
+
+    // Callback for saving reports
+    public interface SaveCallback {
+        void onSaved(Message message, SaveOutcome outcome);
+        void onError(Exception error);
+    }
+
+    // Callback for loading multiple reports
     public interface LoadCallback {
         void onLoaded(List<Message> messages);
         void onError(Exception error);
     }
 
-    public interface SaveCallback {
-        void onSaved(Message message);
+    // Callback for retrieving one report
+    public interface ReportCallback {
+        void onLoaded(Message message);
         void onError(Exception error);
     }
 
@@ -39,20 +55,18 @@ public class MessageRepository {
             MessageDatabase database,
             MessageStore messageStore
     ) {
-
         Objects.requireNonNull(database, "Database cannot be null");
         Objects.requireNonNull(messageStore, "MessageStore cannot be null");
 
         this.messageDao = database.messageDao();
         this.messageStore = messageStore;
+
         this.executor = Executors.newSingleThreadExecutor();
         this.mainHandler = new Handler(Looper.getMainLooper());
     }
 
-    /**
-     * Loads existing database messages into the in-memory store.
-     * This method must only be called from the repository executor.
-     */
+    // Load database records into the in-memory store.
+    // Must run on the repository executor.
     private void ensureLoaded() {
 
         if (initialized) {
@@ -62,7 +76,6 @@ public class MessageRepository {
         List<MessageEntity> entities = messageDao.getAll();
 
         for (MessageEntity entity : entities) {
-
             Message storedMessage = Mappers.toMessage(entity);
 
             messageStore.mergeIncomingList(
@@ -73,9 +86,164 @@ public class MessageRepository {
         initialized = true;
     }
 
-    public void loadAll(LoadCallback callback) {
+    // Save a report created locally on this phone.
+    // Existing IDs are not overwritten.
+    public void saveCreatedReport(
+            Message message,
+            SaveCallback callback
+    ) {
+        saveCreatedReportInternal(message, callback);
+    }
 
-        Objects.requireNonNull(callback, "LoadCallback cannot be null");
+    private void saveCreatedReportInternal(
+            Message message,
+            SaveCallback callback
+    ) {
+        Objects.requireNonNull(callback, "Callback cannot be null");
+
+        execute(() -> {
+
+            ensureLoaded();
+
+            MessageEntity entity = Mappers.toEntity(message);
+
+            Message existing = messageStore.getById(message.getId());
+
+            if (existing != null) {
+                postSaved(callback, existing, SaveOutcome.ALREADY_EXISTS);
+                return;
+            }
+
+            long result = messageDao.insertIfAbsent(entity);
+
+            if (result == -1L) {
+                MessageEntity storedEntity =
+                        messageDao.getById(message.getId());
+
+                if (storedEntity == null) {
+                    throw new IllegalStateException(
+                            "Report insert was ignored but no existing record was found"
+                    );
+                }
+
+                Message stored = Mappers.toMessage(storedEntity);
+
+                messageStore.mergeIncomingList(
+                        Collections.singletonList(stored)
+                );
+
+                postSaved(callback, stored, SaveOutcome.ALREADY_EXISTS);
+                return;
+            }
+
+            messageStore.mergeIncomingList(
+                    Collections.singletonList(message)
+            );
+
+            postSaved(callback, message, SaveOutcome.INSERTED);
+
+        }, callback::onError);
+    }
+
+    // Save a report received from another phone.
+    // Existing reports are merged according to MessageStore rules.
+    public void saveIncomingReport(
+            Message incoming,
+            SaveCallback callback
+    ) {
+        Objects.requireNonNull(callback, "Callback cannot be null");
+
+        execute(() -> {
+
+            ensureLoaded();
+
+            Mappers.toEntity(incoming); // Validate incoming report.
+
+            Message existing =
+                    messageStore.getById(incoming.getId());
+
+            Message winner =
+                    messageStore.merge(incoming, existing);
+
+            SaveOutcome outcome;
+
+            if (existing == null) {
+
+                long result = messageDao.insertIfAbsent(
+                        Mappers.toEntity(winner)
+                );
+
+                if (result == -1L) {
+                    MessageEntity storedEntity =
+                            messageDao.getById(incoming.getId());
+
+                    if (storedEntity == null) {
+                        throw new IllegalStateException(
+                                "Could not retrieve report after ignored insert"
+                        );
+                    }
+
+                    Message stored = Mappers.toMessage(storedEntity);
+
+                    winner = messageStore.merge(incoming, stored);
+                    messageDao.upsert(Mappers.toEntity(winner));
+                    outcome = SaveOutcome.MERGED;
+
+                } else {
+                    outcome = SaveOutcome.INSERTED;
+                }
+
+            } else if (winner.equals(existing)) {
+
+                outcome = SaveOutcome.ALREADY_EXISTS;
+
+            } else {
+
+                messageDao.upsert(Mappers.toEntity(winner));
+                outcome = SaveOutcome.MERGED;
+            }
+
+            // Update memory only after persistence succeeds.
+            messageStore.mergeIncomingList(
+                    Collections.singletonList(winner)
+            );
+
+            postSaved(callback, winner, outcome);
+
+        }, callback::onError);
+    }
+
+    // Retrieve a report using its ID.
+    public void getReportById(
+            String reportId,
+            ReportCallback callback
+    ) {
+        Objects.requireNonNull(callback, "Callback cannot be null");
+
+        execute(() -> {
+
+            ensureLoaded();
+
+            if (reportId == null || reportId.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Report ID cannot be null or blank"
+                );
+            }
+
+            MessageEntity entity = messageDao.getById(reportId);
+
+            Message message = entity == null
+                    ? null
+                    : Mappers.toMessage(entity);
+
+            mainHandler.post(() -> callback.onLoaded(message));
+
+        }, callback::onError);
+    }
+
+    // Retrieve all reports.
+    public void getAllReports(LoadCallback callback) {
+        Objects.requireNonNull(callback, "Callback cannot be null");
 
         execute(() -> {
 
@@ -85,47 +253,17 @@ public class MessageRepository {
                     messageStore.getAll()
             );
 
-            mainHandler.post(() -> callback.onLoaded(messages));
-
-        }, callback::onError);
-    }
-
-    public void mergeIncoming(
-            Message incoming,
-            SaveCallback callback
-    ) {
-
-        Objects.requireNonNull(callback, "SaveCallback cannot be null");
-
-        execute(() -> {
-
-            ensureLoaded();
-
-            // Find the existing version of this message.
-            Message existing = messageStore.getById(incoming.getId());
-
-            // Determine the winning version without modifying the store.
-            Message winner = messageStore.merge(incoming, existing);
-
-            // Persist the winner before updating the in-memory store.
-            messageDao.upsert(Mappers.toEntity(winner));
-
-            // Update memory only after successful persistence.
-            messageStore.mergeIncomingList(
-                    Collections.singletonList(winner)
+            mainHandler.post(() ->
+                    callback.onLoaded(messages)
             );
 
-            mainHandler.post(() -> callback.onSaved(winner));
-
         }, callback::onError);
     }
 
-    /**
-     * Executes database work on the single background thread.
-     */
+    // Execute database operations on a background thread.
     private void execute(
             Runnable task,
-            java.util.function.Consumer<Exception> onError
+            Consumer<Exception> onError
     ) {
 
         if (shutdown) {
@@ -164,9 +302,20 @@ public class MessageRepository {
         }
     }
 
-    public void shutdown() {
+    private void postSaved(
+            SaveCallback callback,
+            Message message,
+            SaveOutcome outcome
+    ) {
+        mainHandler.post(() ->
+                callback.onSaved(message, outcome)
+        );
+    }
 
+    // Stop repository background execution.
+    public void shutdown() {
         shutdown = true;
         executor.shutdown();
     }
 }
+
