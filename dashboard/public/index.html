@@ -3,331 +3,1970 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Disaster Mesh Network — Incident Command Dashboard (Person 4)</title>
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <title>DISASTERMESH — Ops Console · Pune</title>
+
+  <!-- Google Fonts: Instrument Sans & IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Instrument Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            ink: '#111315',
+            graphite: '#525866',
+            stoneMuted: '#868C98',
+            canvas: '#F7F7F5',
+            surface: '#FFFFFF',
+            hairline: '#E5E5E2',
+            hairlineStrong: '#D8D8D4',
+            crimson: '#C81E1E',
+            amberDeep: '#B45309',
+            slateBlue: '#1D4ED8',
+            pine: '#047857',
+          },
+          boxShadow: {
+            hair: '0 1px 2px rgba(17, 19, 21, 0.04)',
+            float: '0 4px 14px rgba(17, 19, 21, 0.08), 0 1px 2px rgba(17, 19, 21, 0.04)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet 1.9.4 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Turf.js v6 -->
+  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
   <style>
-    :root {
-      --bg: #121824;
-      --card: #1b2434;
-      --border: #283548;
-      --primary: #e53935;
-      --warning: #fb8c00;
-      --success: #43a047;
-      --text: #ffffff;
-      --text-muted: #8e9eab;
+    * {
+      box-sizing: border-box;
     }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
+      background-color: #F7F7F5;
+      color: #111315;
+      font-family: 'Instrument Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    header {
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { font-size: 18px; font-weight: 700; color: #fff; }
-    .brand .badge { background: var(--primary); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
-    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .filter-btn {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 6px 14px;
-      border-radius: 6px;
-      font-size: 13px;
-      cursor: pointer;
-      font-weight: 600;
-      transition: all 0.2s;
-    }
-    .filter-btn:hover, .filter-btn.active {
-      color: #fff;
-      border-color: var(--primary);
-      background: rgba(229, 57, 53, 0.15);
-    }
-    .filter-btn.active[data-filter="CRITICAL"] { border-color: var(--primary); background: rgba(229, 57, 53, 0.25); color: #ff5252; }
-    .filter-btn.active[data-filter="OPEN"] { border-color: var(--warning); background: rgba(251, 140, 0, 0.2); color: #ffa726; }
-    .filter-btn.active[data-filter="RESOLVED"] { border-color: var(--success); background: rgba(67, 160, 71, 0.2); color: #66bb6a; }
 
-    .status-indicator { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 1.5s infinite; }
-    @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
-
-    .main-content {
-      display: flex;
-      flex: 1;
+    /* Crisp Light Cartographic Leaflet Overrides */
+    .leaflet-container {
+      background: #F4F4F1;
+      font-family: 'Instrument Sans', sans-serif;
+    }
+    .leaflet-control-zoom {
+      border: 1px solid #D8D8D4 !important;
+      border-radius: 6px !important;
+      box-shadow: 0 2px 8px rgba(17, 19, 21, 0.07) !important;
       overflow: hidden;
     }
-    #map {
-      flex: 1;
-      height: 100%;
-      background: #19202c;
+    .leaflet-control-zoom a {
+      background-color: #FFFFFF !important;
+      color: #111315 !important;
+      border-bottom: 1px solid #E5E5E2 !important;
+      width: 28px !important;
+      height: 28px !important;
+      line-height: 28px !important;
+      font-size: 14px !important;
+      font-weight: 500;
     }
-    .sidebar {
-      width: 380px;
-      background: var(--card);
-      border-left: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
+    .leaflet-control-zoom a:hover {
+      background-color: #F7F7F5 !important;
     }
-    .sidebar-header {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    .leaflet-control-attribution {
+      background: rgba(255, 255, 255, 0.86) !important;
+      color: #525866 !important;
+      font-size: 10px !important;
+      font-family: 'IBM Plex Mono', monospace !important;
+      border-top-left-radius: 4px;
     }
-    .sidebar-header h2 { font-size: 15px; font-weight: 600; }
-    .report-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+    .leaflet-control-attribution a {
+      color: #111315 !important;
     }
-    .report-card {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      cursor: pointer;
-      transition: transform 0.15s, border-color 0.15s;
-    }
-    .report-card:hover { transform: translateY(-2px); border-color: #3d4d65; }
-    .report-card.urgency-5 { border-left: 4px solid #e53935; }
-    .report-card.urgency-4 { border-left: 4px solid #f4511e; }
-    .report-card.urgency-3 { border-left: 4px solid #fb8c00; }
-    .report-card.urgency-2 { border-left: 4px solid #7cb342; }
-    .report-card.urgency-1 { border-left: 4px solid #43a047; }
-    
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .card-type { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
-    .type-NEED { background: rgba(229, 57, 53, 0.2); color: #ff5252; }
-    .type-RESOURCE { background: rgba(67, 160, 71, 0.2); color: #66bb6a; }
-    .card-urgency { font-size: 12px; font-weight: 700; color: #ffb74d; }
-    .card-desc { font-size: 13px; line-height: 1.4; color: #eceff1; margin-bottom: 8px; }
-    .card-meta { font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; }
-
-    /* Custom Leaflet Popup */
     .leaflet-popup-content-wrapper {
-      background: #1b2434 !important;
-      color: #fff !important;
-      border: 1px solid #283548 !important;
-      border-radius: 8px !important;
+      background: #FFFFFF !important;
+      color: #111315 !important;
+      border: 1px solid #D8D8D4 !important;
+      border-radius: 6px !important;
+      box-shadow: 0 8px 24px rgba(17, 19, 21, 0.12) !important;
+      padding: 0 !important;
     }
-    .leaflet-popup-tip { background: #1b2434 !important; }
-    .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
-    .popup-desc { font-size: 13px; color: #cfd8dc; margin-bottom: 8px; }
-    .popup-meta { font-size: 11px; color: #90a4ae; font-family: monospace; }
+    .leaflet-popup-content {
+      margin: 10px 12px !important;
+    }
+    .leaflet-popup-tip {
+      background: #FFFFFF !important;
+      border: 1px solid #D8D8D4;
+    }
+    .leaflet-popup-close-button {
+      color: #868C98 !important;
+      padding: 4px 6px !important;
+    }
+    .leaflet-tooltip {
+      background: #111315 !important;
+      color: #FFFFFF !important;
+      border: none !important;
+      border-radius: 4px !important;
+      font-family: 'IBM Plex Mono', monospace !important;
+      font-size: 10px !important;
+      padding: 3px 7px !important;
+      box-shadow: 0 2px 8px rgba(17,19,21,0.18) !important;
+    }
+
+    /* Subtle Editorial Pulse for Critical SOS Markers */
+    @keyframes criticalRing {
+      0% { transform: scale(0.9); opacity: 0.75; }
+      75% { transform: scale(2.5); opacity: 0; }
+      100% { transform: scale(2.5); opacity: 0; }
+    }
+    .marker-pulse-critical {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 2px solid #C81E1E;
+      background: rgba(200, 30, 30, 0.16);
+      animation: criticalRing 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+    }
+
+    /* Animated Dispatch Route */
+    @keyframes routeFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .dispatch-route-line {
+      animation: routeFlow 1.1s linear infinite;
+    }
+
+    /* Refined Thin Scrollbars */
+    .scroll-thin::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .scroll-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: #D8D8D4;
+      border-radius: 3px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb:hover {
+      background: #B8B8B2;
+    }
+
+    /* Custom Toggle Switch */
+    .toggle-track {
+      width: 30px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #D8D8D4;
+      position: relative;
+      transition: background-color 0.18s ease;
+    }
+    .toggle-track[data-on="true"] {
+      background: #111315;
+    }
+    .toggle-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 0.18s ease;
+      box-shadow: 0 1px 2px rgba(17, 19, 21, 0.25);
+    }
+    .toggle-track[data-on="true"] .toggle-thumb {
+      transform: translateX(14px);
+    }
   </style>
 </head>
-<body>
+<body class="h-screen w-screen overflow-hidden bg-[#F7F7F5] text-[#111315]">
 
-<header>
-  <div class="brand">
-    <h1>🚨 Disaster Mesh Network</h1>
-    <span class="badge">Person 4 Dashboard</span>
-  </div>
+  <!-- ========================================================================= -->
+  <!-- VIEW 1: DISASTERMESH OPS CONSOLE                                          -->
+  <!-- ========================================================================= -->
+  <div id="consoleView" class="h-full w-full flex flex-col">
 
-  <div class="controls">
-    <button class="filter-btn active" data-filter="ALL">ALL (<span id="count-all">0</span>)</button>
-    <button class="filter-btn" data-filter="CRITICAL">CRITICAL (<span id="count-critical">0</span>)</button>
-    <button class="filter-btn" data-filter="OPEN">OPEN (<span id="count-open">0</span>)</button>
-    <button class="filter-btn" data-filter="RESOLVED">RESOLVED (<span id="count-resolved">0</span>)</button>
-  </div>
+    <!-- TOP UTILITY BAR (56px, Pure White, 1px Border) -->
+    <header class="h-14 bg-white border-b border-[#E5E5E2] px-4 flex items-center justify-between gap-3 shrink-0 z-30">
+      <!-- Left: Brand + Telemetry Strip -->
+      <div class="flex items-center gap-4 min-w-0">
+        <!-- Geometric Architectural Brand Mark -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="shrink-0">
+            <rect x="1" y="1" width="22" height="22" rx="4" stroke="#111315" stroke-width="1.6" fill="#FFFFFF"/>
+            <path d="M6 12H18M12 6V18" stroke="#D8D8D4" stroke-width="1.2"/>
+            <circle cx="12" cy="12" r="3.5" fill="#111315"/>
+            <circle cx="12" cy="12" r="6.5" stroke="#C81E1E" stroke-width="1.2" stroke-dasharray="2 2"/>
+          </svg>
+          <div class="flex items-baseline gap-2">
+            <span class="text-[14px] font-bold tracking-[0.06em] text-[#111315]">DISASTERMESH</span>
+            <span class="hidden sm:inline font-mono text-[10px] font-medium tracking-wider text-[#868C98] border-l border-[#E5E5E2] pl-2">OPS CONSOLE · PUNE</span>
+          </div>
+        </div>
 
-  <div class="status-indicator">
-    <div class="dot"></div>
-    <span id="sync-text">Auto-polling :3000 every 5s</span>
-  </div>
-</header>
+        <!-- Compact Live Telemetry Strip -->
+        <div class="hidden xl:flex items-center border-l border-[#E5E5E2] pl-4 gap-4 text-[11px]">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] font-medium">Active SOS</span>
+            <span id="statActive" class="font-mono font-semibold text-[#111315] tabular-nums">0</span>
+          </div>
+          <div class="h-3.5 w-px bg-[#E5E5E2]"></div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] font-medium">Critical</span>
+            <span id="statCritical" class="font-mono font-semibold text-[#C81E1E] tabular-nums">0</span>
+          </div>
+          <div class="h-3.5 w-px bg-[#E5E5E2]"></div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] font-medium">Units Ready</span>
+            <span id="statUnits" class="font-mono font-semibold text-[#047857] tabular-nums">5/5</span>
+          </div>
+          <div class="h-3.5 w-px bg-[#E5E5E2]"></div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] font-medium">Avg Hops</span>
+            <span id="statHops" class="font-mono font-semibold text-[#111315] tabular-nums">0.0</span>
+          </div>
+          <div class="h-3.5 w-px bg-[#E5E5E2]"></div>
+          <!-- Live Sync Pill -->
+          <div id="syncStatusPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#E5E5E2] bg-[#FAFAFA] font-mono text-[10px] font-medium text-[#525866]" title="REST API Polling Status">
+            <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span>
+            <span id="syncLabel">SANDBOX MESH</span>
+            <span id="syncTime" class="text-[#868C98] tabular-nums">--:--:--</span>
+          </div>
+        </div>
+      </div>
 
-<div class="main-content">
-  <div id="map"></div>
+      <!-- Right: Clean Hairline Toolbar Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Auto-Dispatch Switch -->
+        <button id="autoDispatchBtn" type="button" class="h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] hover:border-[#D8D8D4] bg-white flex items-center gap-2 text-xs font-medium text-[#111315] transition shadow-hair" title="Automatically dispatch nearest available unit to incoming Critical SOS">
+          <span class="hidden md:inline">Auto-Dispatch</span>
+          <span class="md:hidden">Auto</span>
+          <div id="autoDispatchTrack" class="toggle-track" data-on="false">
+            <div class="toggle-thumb"></div>
+          </div>
+        </button>
 
-  <aside class="sidebar">
-    <div class="sidebar-header">
-      <h2>Incoming Incident Feed</h2>
-      <span id="feed-count" style="font-size: 12px; color: var(--text-muted);">0 reports</span>
+        <!-- Simulate Mesh Stream Toggle -->
+        <button id="simStreamBtn" type="button" class="h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] hover:border-[#D8D8D4] bg-white flex items-center gap-1.5 text-xs font-medium text-[#525866] hover:text-[#111315] transition shadow-hair">
+          <span id="simStreamDot" class="w-1.5 h-1.5 rounded-full bg-[#868C98]"></span>
+          <span class="hidden lg:inline">Simulate Mesh Stream</span>
+          <span class="lg:hidden">Stream</span>
+        </button>
+
+        <!-- Victim Node Button (New Tab + In-App Switch) -->
+        <div class="flex items-center h-8 rounded-[5px] border border-[#E5E5E2] bg-white overflow-hidden shadow-hair">
+          <button id="openVictimTabBtn" type="button" class="h-full px-2.5 hover:bg-[#F7F7F5] text-xs font-medium text-[#111315] flex items-center gap-1.5 transition" title="Open Victim Node Beacon in a new tab">
+            <i data-lucide="radio" class="w-3.5 h-3.5 text-[#C81E1E]" stroke-width="1.7"></i>
+            <span class="hidden sm:inline">Victim Node</span>
+          </button>
+          <button id="switchVictimInlineBtn" type="button" class="h-full px-2 border-l border-[#E5E5E2] hover:bg-[#F7F7F5] text-[#525866] hover:text-[#111315] transition" title="Switch this viewport to Victim Node mode">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+          </button>
+        </div>
+
+        <!-- API & Field Mapping Config -->
+        <button id="openApiModalBtn" type="button" class="h-8 px-2.5 rounded-[5px] bg-[#111315] hover:bg-[#262A30] text-white text-xs font-medium flex items-center gap-1.5 transition shadow-hair">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+          <span class="hidden sm:inline">API &amp; Mapping</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- THREE-PANE WORKSPACE -->
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+      <!-- LEFT PANE (~340px, Pure White): AUTONOMOUS INCOMING SOS FEED -->
+      <aside class="w-full lg:w-[344px] h-[34vh] lg:h-full bg-white border-b lg:border-b-0 lg:border-r border-[#E5E5E2] flex flex-col shrink-0 z-20">
+        <!-- Feed Controls Header -->
+        <div class="p-3 border-b border-[#E5E5E2] space-y-2.5 shrink-0">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#525866]">Incoming Mesh Feed</span>
+              <span id="feedCountBadge" class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-[4px] bg-[#F7F7F5] border border-[#E5E5E2] text-[#111315] tabular-nums">0</span>
+            </div>
+            <!-- Sort Selector -->
+            <select id="feedSortSelect" class="bg-white border border-[#E5E5E2] hover:border-[#D8D8D4] rounded-[4px] px-2 py-0.5 text-[11px] font-medium text-[#525866] outline-none cursor-pointer">
+              <option value="urgency">Sort: Urgency</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="hops">Sort: Hop Count</option>
+            </select>
+          </div>
+
+          <!-- Search Input -->
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-[#868C98] absolute left-2.5 top-1/2 -translate-y-1/2" stroke-width="1.6"></i>
+            <input id="feedSearchInput" type="text" placeholder="Filter victim, area, ID, message..." class="w-full h-8 bg-[#FAFAFA] focus:bg-white border border-[#E5E5E2] focus:border-[#111315] rounded-[5px] pl-8 pr-2.5 text-xs text-[#111315] placeholder-[#868C98] outline-none transition" />
+          </div>
+
+          <!-- Segmented Status Filter -->
+          <div class="grid grid-cols-4 bg-[#F7F7F5] p-0.5 rounded-[5px] border border-[#E5E5E2]">
+            <button data-filter="ALL" class="feed-filter-btn py-1 rounded-[4px] text-[11px] font-semibold bg-white text-[#111315] shadow-hair transition">All</button>
+            <button data-filter="ACTIVE" class="feed-filter-btn py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Active</button>
+            <button data-filter="DISPATCHED" class="feed-filter-btn py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Dispatched</button>
+            <button data-filter="RESCUED" class="feed-filter-btn py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Rescued</button>
+          </div>
+        </div>
+
+        <!-- Incident Rows List -->
+        <div id="feedList" class="flex-1 overflow-y-auto scroll-thin divide-y divide-[#ECECE8]">
+          <!-- Populated dynamically -->
+        </div>
+      </aside>
+
+      <!-- CENTER PANE (Fluid): HIGH-CLARITY CARTOGRAPHIC MAP -->
+      <main class="flex-1 relative min-h-[34vh] lg:min-h-0 h-full overflow-hidden bg-[#F4F4F1]">
+        <div id="map" class="w-full h-full z-10"></div>
+
+        <!-- Center Reticle Overlay (Toggleable) -->
+        <div id="centerReticle" class="hidden pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
+            <line x1="22" y1="0" x2="22" y2="15" stroke="#111315" stroke-width="1" stroke-opacity="0.55"/>
+            <line x1="22" y1="29" x2="22" y2="44" stroke="#111315" stroke-width="1" stroke-opacity="0.55"/>
+            <line x1="0" y1="22" x2="15" y2="22" stroke="#111315" stroke-width="1" stroke-opacity="0.55"/>
+            <line x1="29" y1="22" x2="44" y2="22" stroke="#111315" stroke-width="1" stroke-opacity="0.55"/>
+            <circle cx="22" cy="22" r="5" stroke="#C81E1E" stroke-width="1.2" stroke-opacity="0.75"/>
+          </svg>
+        </div>
+
+        <!-- Top-Left Map Overlay Controls -->
+        <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
+          <button id="toggleRelaysBtn" type="button" class="h-8 px-2.5 rounded-[5px] bg-white/95 backdrop-blur-sm border border-[#D8D8D4] hover:border-[#111315] text-[11px] font-medium text-[#525866] shadow-float flex items-center gap-1.5 transition">
+            <i data-lucide="waypoints" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+            <span>Mesh Relays</span>
+          </button>
+          <button id="toggleRoutesBtn" type="button" class="h-8 px-2.5 rounded-[5px] bg-[#111315] border border-[#111315] text-[11px] font-medium text-white shadow-float flex items-center gap-1.5 transition">
+            <i data-lucide="route" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+            <span>Dispatch Routes</span>
+          </button>
+          <button id="toggleReticleBtn" type="button" class="h-8 px-2.5 rounded-[5px] bg-white/95 backdrop-blur-sm border border-[#D8D8D4] hover:border-[#111315] text-[11px] font-medium text-[#525866] shadow-float flex items-center gap-1.5 transition">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+            <span>Reticle</span>
+          </button>
+        </div>
+
+        <!-- Top-Right Segmented Basemap Switcher -->
+        <div class="absolute top-3 right-3 z-20 bg-white/95 backdrop-blur-sm border border-[#D8D8D4] rounded-[6px] p-0.5 shadow-float flex items-center">
+          <button data-basemap="voyager" class="basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-semibold bg-[#111315] text-white transition">Voyager</button>
+          <button data-basemap="positron" class="basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Positron</button>
+          <button data-basemap="terrain" class="basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Terrain</button>
+          <button data-basemap="satellite" class="basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Satellite</button>
+        </div>
+
+        <!-- Bottom-Left Floating Coordinate Bar -->
+        <div class="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-sm border border-[#D8D8D4] rounded-[6px] px-3 py-1.5 shadow-float flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] text-[10px]">LAT</span>
+            <span id="hudLat" class="text-[#111315] font-semibold">18.520400</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#868C98] text-[10px]">LNG</span>
+            <span id="hudLng" class="text-[#111315] font-semibold">73.856700</span>
+          </div>
+          <span class="hidden sm:inline text-[#D8D8D4]">|</span>
+          <span id="hudDms" class="hidden sm:inline text-[#525866] text-[10px]">18° 31' 13.4" N, 73° 51' 24.1" E</span>
+          <span class="text-[#D8D8D4]">|</span>
+          <span id="hudZoom" class="text-[#525866] font-medium">Z12</span>
+          <span class="text-[#D8D8D4]">|</span>
+          <div class="flex items-center gap-1">
+            <button id="fitAllBtn" type="button" class="px-1.5 py-0.5 rounded-[3px] hover:bg-[#F7F7F5] text-[#111315] font-sans text-[10px] font-semibold transition">Fit All</button>
+            <button id="locateMeBtn" type="button" class="px-1.5 py-0.5 rounded-[3px] hover:bg-[#F7F7F5] text-[#525866] hover:text-[#111315] font-sans text-[10px] font-medium transition">Locate</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT PANE (~385px, Warm Alabaster #FAFAFA): INCIDENT DOSSIER & RESCUE DISPATCH -->
+      <aside class="w-full lg:w-[388px] h-[34vh] lg:h-full bg-[#FAFAFA] border-t lg:border-t-0 lg:border-l border-[#E5E5E2] flex flex-col shrink-0 z-20">
+        <div class="px-4 py-2.5 bg-white border-b border-[#E5E5E2] flex items-center justify-between shrink-0">
+          <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#525866]">Incident Dossier &amp; Dispatch</span>
+          <span id="dossierHeaderId" class="font-mono text-[11px] font-medium text-[#868C98]">--</span>
+        </div>
+
+        <div id="dossierBody" class="flex-1 overflow-y-auto scroll-thin p-3.5 space-y-3">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Fixed Export / Utility Footer -->
+        <div class="px-3.5 py-2 bg-white border-t border-[#E5E5E2] flex items-center justify-between gap-2 shrink-0">
+          <span class="text-[10px] font-mono text-[#868C98]">EXPORT FEED</span>
+          <div class="flex items-center gap-1.5">
+            <button id="exportCsvBtn" type="button" class="px-2 py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] bg-white text-[11px] font-medium text-[#111315] transition">CSV</button>
+            <button id="exportGeoJsonBtn" type="button" class="px-2 py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] bg-white text-[11px] font-medium text-[#111315] transition">GeoJSON</button>
+          </div>
+        </div>
+      </aside>
     </div>
-    <div class="report-list" id="report-list">
-      <!-- Report cards will render here -->
+
+    <!-- BOTTOM COLLAPSIBLE DRAWER (32px Compact Bar) — SYNC & PACKET INSPECTOR -->
+    <section class="bg-white border-t border-[#E5E5E2] shrink-0 z-30">
+      <div id="drawerToggleBar" class="h-8 px-4 flex items-center justify-between cursor-pointer hover:bg-[#FAFAFA] select-none transition">
+        <div class="flex items-center gap-3 text-[11px] font-mono">
+          <span class="font-sans font-semibold text-[#111315] text-[11px] flex items-center gap-1.5">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 text-[#525866]" stroke-width="1.6"></i>
+            Sync &amp; Packet Inspector
+          </span>
+          <span class="text-[#D8D8D4]">|</span>
+          <span id="drawerPollSummary" class="text-[#525866] truncate max-w-[260px] sm:max-w-none">Waiting for next poll cycle</span>
+          <span class="hidden md:inline text-[#D8D8D4]">|</span>
+          <span id="drawerCounts" class="hidden md:inline text-[#868C98] tabular-nums">Ingested: 6 · Merged: 11</span>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] text-[#525866]">
+          <span id="packetLogCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded-[3px] bg-[#F7F7F5] border border-[#E5E5E2] tabular-nums">0</span>
+          <i id="drawerChevron" data-lucide="chevron-up" class="w-3.5 h-3.5 transition-transform duration-150" stroke-width="1.6"></i>
+        </div>
+      </div>
+
+      <div id="drawerContent" class="hidden h-44 border-t border-[#E5E5E2] bg-[#FAFAFA] overflow-y-auto scroll-thin px-4 py-2 font-mono text-[11px] space-y-1">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- VIEW 2: VICTIM NODE BEACON (?mode=victim or In-App Switch)                -->
+  <!-- ========================================================================= -->
+  <div id="victimView" class="hidden h-full w-full overflow-y-auto scroll-thin bg-[#F7F7F5] p-4 sm:p-8">
+    <div class="max-w-lg mx-auto space-y-4">
+      <!-- Header -->
+      <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-4 shadow-hair flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-[5px] bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#C81E1E]">
+            <i data-lucide="radio" class="w-4 h-4" stroke-width="1.8"></i>
+          </div>
+          <div>
+            <h1 class="text-sm font-bold tracking-tight text-[#111315]">DISASTERMESH · Victim Node</h1>
+            <p class="font-mono text-[10px] text-[#868C98]">DIRECT MESH / REST SOS TRANSMITTER</p>
+          </div>
+        </div>
+        <button id="backToConsoleBtn" type="button" class="h-8 px-3 rounded-[5px] border border-[#E5E5E2] hover:border-[#111315] bg-white text-xs font-medium text-[#111315] flex items-center gap-1.5 transition">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5" stroke-width="1.6"></i>
+          Ops Console
+        </button>
+      </div>
+
+      <!-- GPS Lock Card -->
+      <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-4 shadow-hair space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#525866]">GPS Coordinates</span>
+          <span id="vGpsBadge" class="font-mono text-[10px] px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FDE68A] text-[#B45309]">ACQUIRING...</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 bg-[#FAFAFA] border border-[#E5E5E2] rounded-[5px] p-2.5 font-mono">
+          <div>
+            <div class="text-[9px] text-[#868C98]">LATITUDE</div>
+            <div id="vLatDisplay" class="text-xs font-semibold text-[#111315] tabular-nums">18.520400</div>
+          </div>
+          <div>
+            <div class="text-[9px] text-[#868C98]">LONGITUDE</div>
+            <div id="vLngDisplay" class="text-xs font-semibold text-[#111315] tabular-nums">73.856700</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="vAccDisplay" class="font-mono text-[10px] text-[#868C98]">Accuracy: ±12m (Pune Preset)</span>
+          <div class="flex items-center gap-1.5">
+            <button id="vRefreshGpsBtn" type="button" class="px-2 py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[11px] font-medium text-[#111315] transition">Browser GPS</button>
+            <button id="vRandomPuneBtn" type="button" class="px-2 py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition">Pune Preset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SOS Report Form -->
+      <form id="victimForm" class="bg-white border border-[#E5E5E2] rounded-[6px] p-4 shadow-hair space-y-3.5">
+        <div class="flex items-center justify-between border-b border-[#ECECE8] pb-2.5">
+          <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#525866]">Emergency Report</span>
+          <div class="flex items-center gap-1.5 font-mono text-[11px]">
+            <span class="text-[#868C98]">UrgencyScorer:</span>
+            <span id="vUrgencyPreview" class="font-semibold px-1.5 py-0.5 rounded-[4px] bg-[#FEF2F2] border border-[#FECACA] text-[#C81E1E] tabular-nums">86 / 100</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">Victim Name *</label>
+            <input id="vName" required type="text" placeholder="e.g., Tanvi Deshmukh" class="w-full h-9 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] text-xs text-[#111315] outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">Contact Phone *</label>
+            <input id="vPhone" required type="text" placeholder="+91 98220 44120" class="w-full h-9 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] text-xs font-mono text-[#111315] outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">Hazard Category</label>
+            <select id="vHazard" class="w-full h-9 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] bg-white text-xs text-[#111315] outline-none">
+              <option value="Flash Flood">Flash Flood</option>
+              <option value="Structural Collapse">Structural Collapse</option>
+              <option value="Medical Emergency">Medical Emergency</option>
+              <option value="Fire / Chemical Smoke">Fire / Chemical Smoke</option>
+              <option value="Landslide">Landslide</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">People Affected</label>
+            <input id="vPeople" type="number" min="1" max="200" value="3" class="w-full h-9 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] text-xs font-mono text-[#111315] outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-medium text-[#525866] mb-1">Situation Details *</label>
+          <textarea id="vMessage" required rows="3" placeholder="Floor, landmark, water level, injuries, trapped count..." class="w-full p-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] text-xs text-[#111315] outline-none"></textarea>
+        </div>
+
+        <button type="submit" class="w-full h-10 rounded-[5px] bg-[#111315] hover:bg-[#262A30] text-white text-xs font-semibold tracking-wide uppercase flex items-center justify-center gap-2 transition shadow-hair">
+          <i data-lucide="send" class="w-3.5 h-3.5" stroke-width="1.8"></i>
+          Transmit SOS Packet
+        </button>
+      </form>
+
+      <!-- Live Synced Rescue Status Tracker -->
+      <div id="vStatusCard" class="hidden bg-white border border-[#E5E5E2] rounded-[6px] p-4 shadow-hair space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#047857]">Live Dispatch Sync</span>
+          <span id="vTrackedId" class="font-mono text-[11px] text-[#525866]">--</span>
+        </div>
+        <div id="vStatusBanner" class="p-2.5 rounded-[5px] bg-[#FAFAFA] border border-[#E5E5E2] text-xs font-semibold text-[#111315] text-center">
+          Packet received by Ops Console — awaiting unit assignment.
+        </div>
+        <div class="grid grid-cols-4 gap-1.5 font-mono text-[10px] text-center">
+          <div id="vStep0" class="py-1.5 rounded-[4px] border bg-[#ECFDF5] border-[#A7F3D0] text-[#047857] font-semibold">INCOMING</div>
+          <div id="vStep1" class="py-1.5 rounded-[4px] border bg-[#FAFAFA] border-[#E5E5E2] text-[#868C98]">DISPATCHED</div>
+          <div id="vStep2" class="py-1.5 rounded-[4px] border bg-[#FAFAFA] border-[#E5E5E2] text-[#868C98]">ON SCENE</div>
+          <div id="vStep3" class="py-1.5 rounded-[4px] border bg-[#FAFAFA] border-[#E5E5E2] text-[#868C98]">RESCUED</div>
+        </div>
+      </div>
     </div>
-  </aside>
-</div>
+  </div>
 
-<!-- Leaflet JS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script>
-  const API_BASE = 'http://localhost:3000/api';
-  let currentFilter = 'ALL';
-  let map;
-  let markersLayer;
-  let allMessages = [];
+  <!-- ========================================================================= -->
+  <!-- MODAL: API & FIELD MAPPING CONFIGURATION                                  -->
+  <!-- ========================================================================= -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 bg-[#111315]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-[#D8D8D4] rounded-[6px] w-full max-w-xl shadow-float overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-4 py-3 border-b border-[#E5E5E2] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold text-[#111315]">Backend REST API &amp; Field Mapping</h3>
+          <p class="text-[11px] text-[#868C98]">Connect directly to <span class="font-mono">backend/src/routes/messages.js</span></p>
+        </div>
+        <button id="closeApiModalBtn" type="button" class="p-1 rounded-[4px] text-[#868C98] hover:text-[#111315] hover:bg-[#F7F7F5] transition">
+          <i data-lucide="x" class="w-4 h-4" stroke-width="1.6"></i>
+        </button>
+      </div>
 
-  // Initialize Map (default center Pune coordinates from project)
-  function initMap() {
-    map = L.map('map').setView([18.5204, 73.8567], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap contributors'
-    }).addTo(map);
+      <form id="apiConfigForm" class="p-4 space-y-4 overflow-y-auto scroll-thin">
+        <!-- Endpoints -->
+        <div class="space-y-3">
+          <div class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#868C98]">REST Endpoints</div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">GET Messages Endpoint URL</label>
+            <input id="cfgGetUrl" type="url" class="w-full h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] font-mono text-xs text-[#111315] outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#525866] mb-1">PATCH Status Endpoint Template (<span class="font-mono">{id}</span> placeholder)</label>
+            <input id="cfgPatchUrl" type="text" class="w-full h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] font-mono text-xs text-[#111315] outline-none" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium text-[#525866] mb-1">Poll Interval</label>
+              <select id="cfgInterval" class="w-full h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] bg-white font-mono text-xs text-[#111315] outline-none">
+                <option value="3000">3 seconds</option>
+                <option value="5000">5 seconds</option>
+                <option value="10000">10 seconds</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-[#525866] mb-1">Bearer Token / API Key (Optional)</label>
+              <input id="cfgAuthKey" type="password" placeholder="Optional" class="w-full h-8 px-2.5 rounded-[5px] border border-[#E5E5E2] focus:border-[#111315] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+          </div>
+        </div>
 
-    markersLayer = L.layerGroup().addTo(map);
-  }
+        <!-- JSON Field Mapping -->
+        <div class="space-y-2.5 border-t border-[#ECECE8] pt-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#868C98]">JSON Response Field Mapping (<span class="font-mono">src/mapping.js</span>)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">id</label>
+              <input id="mapId" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">latitude</label>
+              <input id="mapLat" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">longitude</label>
+              <input id="mapLng" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">urgencyScore</label>
+              <input id="mapUrgency" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">message</label>
+              <input id="mapMessage" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">senderName</label>
+              <input id="mapSender" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">hopCount</label>
+              <input id="mapHops" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">mergeCount</label>
+              <input id="mapMerge" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#525866] mb-0.5">status</label>
+              <input id="mapStatus" type="text" class="w-full h-8 px-2 rounded-[4px] border border-[#E5E5E2] font-mono text-xs text-[#111315] outline-none" />
+            </div>
+          </div>
+        </div>
 
-  // Fetch from Person 3's backend
-  async function fetchMessages() {
-    try {
-      let url = `${API_BASE}/messages`;
-      if (currentFilter === 'CRITICAL') {
-        url += '?urgency=5';
-      } else if (currentFilter === 'OPEN') {
-        url += '?status=OPEN';
-      } else if (currentFilter === 'RESOLVED') {
-        url += '?status=RESOLVED';
+        <div class="flex items-center justify-between pt-2 border-t border-[#ECECE8]">
+          <button id="resetApiConfigBtn" type="button" class="text-xs font-medium text-[#525866] hover:text-[#111315] transition">Reset Defaults</button>
+          <div class="flex items-center gap-2">
+            <button id="testSyncNowBtn" type="button" class="h-8 px-3 rounded-[5px] border border-[#E5E5E2] hover:border-[#111315] text-xs font-medium text-[#111315] transition">Sync Now</button>
+            <button type="submit" class="h-8 px-3.5 rounded-[5px] bg-[#111315] hover:bg-[#262A30] text-white text-xs font-medium transition">Save Configuration</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDITORIAL WHITE TOAST CONTAINER -->
+  <div id="toastStack" class="fixed top-16 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- ========================================================================= -->
+  <!-- APPLICATION LOGIC                                                         -->
+  <!-- ========================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+      lucide.createIcons();
+
+      // =======================================================================
+      // 1. DEFAULT CONFIGURATION & PERSISTENCE
+      // =======================================================================
+      const STORAGE_CFG_KEY = 'disastermesh_api_config_v1';
+      const STORAGE_FEED_KEY = 'disastermesh_incidents_v1';
+      const CHANNEL_NAME = 'disastermesh_ops_sync';
+      const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+      const defaultConfig = {
+        getUrl: 'http://localhost:3000/api/messages',
+        patchUrlTemplate: 'http://localhost:3000/api/messages/{id}',
+        pollInterval: 5000,
+        authKey: '',
+        fields: {
+          id: 'id',
+          latitude: 'latitude',
+          longitude: 'longitude',
+          urgencyScore: 'urgencyScore',
+          message: 'message',
+          senderName: 'senderName',
+          hopCount: 'hopCount',
+          mergeCount: 'mergeCount',
+          status: 'status',
+        }
+      };
+
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(STORAGE_CFG_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(defaultConfig));
+          const parsed = JSON.parse(raw);
+          return { ...defaultConfig, ...parsed, fields: { ...defaultConfig.fields, ...(parsed.fields || {}) } };
+        } catch {
+          return JSON.parse(JSON.stringify(defaultConfig));
+        }
       }
 
-      const res = await fetch(url);
-      const data = await res.json();
-      const messages = Array.isArray(data) ? data : (data.messages || []);
-
-      // Also get all messages to keep count badges updated
-      if (currentFilter !== 'ALL') {
-        const allRes = await fetch(`${API_BASE}/messages`);
-        const allData = await allRes.json();
-        allMessages = Array.isArray(allData) ? allData : (allData.messages || []);
-      } else {
-        allMessages = messages;
+      // =======================================================================
+      // 2. SEED DATA (6 Realistic Pune Disaster Mesh Reports + 5 Rescue Units)
+      // =======================================================================
+      function getSeedReports() {
+        const now = Date.now();
+        return [
+          {
+            id: 'MSG-8841',
+            senderName: 'Rohan Kulkarni',
+            phone: '+91 98221 44109',
+            area: 'Sinhagad Road',
+            hazard: 'Flash Flood',
+            people: 4,
+            urgencyScore: 96,
+            lat: 18.4742,
+            lng: 73.8224,
+            accuracy: 6,
+            hopCount: 3,
+            hopPath: 'Victim -> Node #14 -> Node #07 -> Gateway',
+            mergeCount: 3,
+            message: 'Mutha canal overflowed above 6ft on ground floor near Anand Nagar. Family of 4 including elderly grandmother stranded on terrace.',
+            timestamp: now - 1000 * 60 * 5,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          },
+          {
+            id: 'MSG-8839',
+            senderName: 'Sneha Patil',
+            phone: '+91 97654 21883',
+            area: 'Kasba Peth',
+            hazard: 'Structural Collapse',
+            people: 6,
+            urgencyScore: 94,
+            lat: 18.5226,
+            lng: 73.8588,
+            accuracy: 5,
+            hopCount: 2,
+            hopPath: 'Victim -> Node #03 -> Gateway',
+            mergeCount: 4,
+            message: 'Old wada rear wall collapsed after heavy rain. 6 residents trapped behind timber debris, 2 bleeding injuries reported.',
+            timestamp: now - 1000 * 60 * 11,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          },
+          {
+            id: 'MSG-8835',
+            senderName: 'Prakash Nair',
+            phone: '+91 99234 81205',
+            area: 'Wakad',
+            hazard: 'Fire / Chemical Smoke',
+            people: 5,
+            urgencyScore: 88,
+            lat: 18.5987,
+            lng: 73.7640,
+            accuracy: 8,
+            hopCount: 4,
+            hopPath: 'Victim -> Node #22 -> Node #19 -> Node #08 -> Gateway',
+            mergeCount: 2,
+            message: 'Transformer short circuit ignited basement storage near Datta Mandir Rd. Thick chemical smoke blocking stairwell on 3rd floor.',
+            timestamp: now - 1000 * 60 * 18,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          },
+          {
+            id: 'MSG-8831',
+            senderName: 'Amitabh Joshi',
+            phone: '+91 98500 77312',
+            area: 'Kothrud',
+            hazard: 'Medical Emergency',
+            people: 1,
+            urgencyScore: 84,
+            lat: 18.5074,
+            lng: 73.8077,
+            accuracy: 7,
+            hopCount: 1,
+            hopPath: 'Victim -> Gateway',
+            mergeCount: 1,
+            message: 'Severe chest pain and oxygen concentrator battery depleted near Karve Statue. Approach lane waterlogged for ambulances.',
+            timestamp: now - 1000 * 60 * 24,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          },
+          {
+            id: 'MSG-8827',
+            senderName: 'Meera Deshpande',
+            phone: '+91 99230 65110',
+            area: 'Baner Hillslope',
+            hazard: 'Landslide',
+            people: 3,
+            urgencyScore: 78,
+            lat: 18.5590,
+            lng: 73.7868,
+            accuracy: 9,
+            hopCount: 3,
+            hopPath: 'Victim -> Node #11 -> Node #05 -> Gateway',
+            mergeCount: 2,
+            message: 'Mudslide and uprooted banyan tree blocked society exit gate near Baner Tekdi. Three commuters trapped inside vehicle.',
+            timestamp: now - 1000 * 60 * 32,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          },
+          {
+            id: 'MSG-8820',
+            senderName: 'Vikram Shinde',
+            phone: '+91 98231 55091',
+            area: 'Hadapsar',
+            hazard: 'Flash Flood',
+            people: 4,
+            urgencyScore: 72,
+            lat: 18.5089,
+            lng: 73.9259,
+            accuracy: 10,
+            hopCount: 2,
+            hopPath: 'Victim -> Node #16 -> Gateway',
+            mergeCount: 1,
+            message: 'Stormwater drain backed up into ground-floor flats near Magarpatta bypass. Power cut and potable water exhausted.',
+            timestamp: now - 1000 * 60 * 44,
+            status: 'INCOMING',
+            assignedTeamId: null,
+          }
+        ];
       }
 
-      updateCounts(allMessages);
-      renderUI(messages);
-      document.getElementById('sync-text').textContent = 'Live • Updated ' + new Date().toLocaleTimeString();
-    } catch (err) {
-      document.getElementById('sync-text').textContent = 'Offline: Cannot reach :3000';
-    }
-  }
+      const rescueTeams = [
+        { id: 'R-01', name: 'NDRF Unit Alpha', base: 'Shivajinagar', role: 'Heavy SAR', lat: 18.5314, lng: 73.8446, status: 'AVAILABLE', assignedSosId: null, speedKmh: 46 },
+        { id: 'R-02', name: 'PMC Fire & Rescue', base: 'Kothrud', role: 'Fire / Extraction', lat: 18.5042, lng: 73.8135, status: 'AVAILABLE', assignedSosId: null, speedKmh: 48 },
+        { id: 'M-03', name: 'EMS Trauma Unit', base: 'Deccan', role: 'ALS Medical', lat: 18.5167, lng: 73.8412, status: 'AVAILABLE', assignedSosId: null, speedKmh: 52 },
+        { id: 'F-04', name: 'Flood Boat Squad', base: 'Sinhagad Rd', role: 'Water Rescue', lat: 18.4855, lng: 73.8310, status: 'AVAILABLE', assignedSosId: null, speedKmh: 38 },
+        { id: 'N-05', name: 'SAR Rapid Unit', base: 'Baner / Wakad', role: 'Tactical Recon', lat: 18.5740, lng: 73.7760, status: 'AVAILABLE', assignedSosId: null, speedKmh: 54 },
+      ];
 
-  function updateCounts(msgs) {
-    document.getElementById('count-all').textContent = msgs.length;
-    document.getElementById('count-critical').textContent = msgs.filter(m => m.urgency >= 5).length;
-    document.getElementById('count-open').textContent = msgs.filter(m => m.status === 'OPEN').length;
-    document.getElementById('count-resolved').textContent = msgs.filter(m => m.status === 'RESOLVED').length;
-  }
+      // =======================================================================
+      // 3. APPLICATION STATE
+      // =======================================================================
+      const state = {
+        mode: new URLSearchParams(window.location.search).get('mode') === 'victim' ? 'victim' : 'console',
+        config: loadConfig(),
+        incidents: getSeedReports(),
+        teams: rescueTeams,
+        selectedId: 'MSG-8841',
+        filterStatus: 'ALL',
+        sortBy: 'urgency',
+        searchQuery: '',
+        autoDispatch: false,
+        simStream: false,
+        simTimer: null,
+        pollTimer: null,
+        backendConnected: false,
+        showRelays: false,
+        showRoutes: true,
+        showReticle: false,
+        drawerOpen: false,
+        packetLogs: [],
+        totalMerged: 13,
+        // Victim node state
+        victimCoords: { lat: 18.5204, lng: 73.8567 },
+        victimTrackedId: null,
+      };
 
-  function getMarkerColor(urgency, status) {
-    if (status === 'RESOLVED') return '#78909c';
-    if (urgency >= 5) return '#e53935';
-    if (urgency === 4) return '#f4511e';
-    if (urgency === 3) return '#fb8c00';
-    return '#43a047';
-  }
+      const mapLayers = {
+        sosMarkers: {},
+        teamMarkers: {},
+        routeLines: {},
+        relayGroup: L.layerGroup(),
+        animations: {},
+      };
 
-  function renderUI(messages) {
-    markersLayer.clearLayers();
-    const listContainer = document.getElementById('report-list');
-    document.getElementById('feed-count').textContent = `${messages.length} reports`;
+      // =======================================================================
+      // 4. UTILITIES (DMS, UrgencyScorer Mirror, Toast, Clipboard)
+      // =======================================================================
+      function getSeverity(score) {
+        if (score >= 85) return 'CRITICAL';
+        if (score >= 70) return 'HIGH';
+        return 'MODERATE';
+      }
 
-    if (messages.length === 0) {
-      listContainer.innerHTML = '<div style="text-align:center; padding: 40px 10px; color: var(--text-muted); font-size:13px;">No reports matching filter. Waiting for mesh sync...</div>';
-      return;
-    }
+      function computeUrgencyScore(hazard, people, message) {
+        let score = 50;
+        const h = (hazard || '').toLowerCase();
+        if (h.includes('collapse') || h.includes('fire')) score += 28;
+        else if (h.includes('flood') || h.includes('medical')) score += 24;
+        else score += 18;
 
-    listContainer.innerHTML = '';
-    const bounds = [];
+        const p = Math.min(10, Number(people) || 1);
+        score += Math.min(12, p * 2);
 
-    messages.forEach(msg => {
-      // 1. Add Marker to Map
-      if (msg.latitude && msg.longitude) {
-        bounds.push([msg.latitude, msg.longitude]);
-        const color = getMarkerColor(msg.urgency, msg.status);
+        const m = (message || '').toLowerCase();
+        if (/trapped|bleeding|unconscious|chest pain|drowning|elderly|child|oxygen|smoke/.test(m)) score += 10;
+        return Math.min(99, Math.max(25, Math.round(score)));
+      }
 
-        const circleMarker = L.circleMarker([msg.latitude, msg.longitude], {
-          radius: 10,
-          fillColor: color,
-          color: '#ffffff',
-          weight: 2,
-          opacity: 1,
-          fillOpacity: 0.85
+      function toDMS(deg, isLat) {
+        const abs = Math.abs(deg);
+        const d = Math.floor(abs);
+        const mF = (abs - d) * 60;
+        const m = Math.floor(mF);
+        const s = ((mF - m) * 60).toFixed(1);
+        const dir = isLat ? (deg >= 0 ? 'N' : 'S') : (deg >= 0 ? 'E' : 'W');
+        return `${d}° ${String(m).padStart(2, '0')}' ${String(s).padStart(4, '0')}" ${dir}`;
+      }
+
+      function timeAgo(ts) {
+        const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+        if (diffMin < 1) return 'Just now';
+        if (diffMin < 60) return `${diffMin}m ago`;
+        const h = Math.floor(diffMin / 60);
+        return `${h}h ${diffMin % 60}m ago`;
+      }
+
+      function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function showToast(title, detail = '', tone = 'neutral') {
+        const stack = document.getElementById('toastStack');
+        const el = document.createElement('div');
+        const accent = tone === 'critical' ? 'border-l-[#C81E1E]' : tone === 'success' ? 'border-l-[#047857]' : 'border-l-[#111315]';
+        el.className = `pointer-events-auto bg-white border border-[#D8D8D4] border-l-[3px] ${accent} rounded-[5px] px-3 py-2 shadow-float transition-all duration-200 translate-y-1 opacity-0 w-full`;
+        el.innerHTML = `
+          <div class="text-xs font-semibold text-[#111315]">${esc(title)}</div>
+          ${detail ? `<div class="text-[11px] text-[#525866] mt-0.5">${esc(detail)}</div>` : ''}
+        `;
+        stack.appendChild(el);
+        requestAnimationFrame(() => el.classList.remove('translate-y-1', 'opacity-0'));
+        setTimeout(() => {
+          el.classList.add('translate-y-1', 'opacity-0');
+          setTimeout(() => el.remove(), 220);
+        }, 3400);
+      }
+
+      function copyText(text, label) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(`Copied ${label}`);
+        } catch {
+          showToast('Copy failed', 'Clipboard unavailable', 'critical');
+        }
+      }
+
+      function logPacket(type, summary, payloadObj) {
+        state.packetLogs.unshift({
+          ts: Date.now(),
+          type,
+          summary,
+          payload: payloadObj ? JSON.stringify(payloadObj) : '',
+        });
+        if (state.packetLogs.length > 80) state.packetLogs.pop();
+        renderPacketLog();
+      }
+
+      // =======================================================================
+      // 5. LEAFLET CARTOGRAPHIC MAP INITIALIZATION
+      // =======================================================================
+      const map = L.map('map', {
+        center: [18.5204, 73.8567],
+        zoom: 12,
+        zoomControl: false,
+      });
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+      const basemaps = {
+        voyager: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '&copy; OSM &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }),
+        positron: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; OSM &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }),
+        terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenTopoMap', maxZoom: 17 }),
+        satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '&copy; Esri', maxZoom: 19 }),
+      };
+      let activeBasemap = basemaps.voyager.addTo(map);
+
+      map.on('mousemove', (e) => {
+        document.getElementById('hudLat').textContent = e.latlng.lat.toFixed(6);
+        document.getElementById('hudLng').textContent = e.latlng.lng.toFixed(6);
+        document.getElementById('hudDms').textContent = `${toDMS(e.latlng.lat, true)}, ${toDMS(e.latlng.lng, false)}`;
+      });
+      map.on('zoomend', () => {
+        document.getElementById('hudZoom').textContent = `Z${map.getZoom()}`;
+      });
+
+      // =======================================================================
+      // 6. DEDUPLICATION / MERGE ENGINE (Mirrors backend/src/merge.js)
+      // =======================================================================
+      function ingestOrMergeIncident(raw, sourceLabel = 'MESH') {
+        const lat = parseFloat(raw.lat);
+        const lng = parseFloat(raw.lng);
+        if (isNaN(lat) || isNaN(lng)) return null;
+
+        const id = String(raw.id || `MSG-${Date.now().toString().slice(-4)}`);
+        const existing = state.incidents.find((i) => i.id === id);
+
+        if (existing) {
+          existing.mergeCount = Math.max(existing.mergeCount + 1, Number(raw.mergeCount) || existing.mergeCount + 1);
+          existing.hopCount = Math.min(existing.hopCount, Number(raw.hopCount) || existing.hopCount);
+          if (raw.status && raw.status !== existing.status) existing.status = raw.status;
+          state.totalMerged++;
+          logPacket('MERGE DEDUP', `Merged duplicate relay for ${id} (${existing.mergeCount}x)`, { id, mergeCount: existing.mergeCount });
+          refreshAll();
+          return existing;
+        }
+
+        const score = Number(raw.urgencyScore) || computeUrgencyScore(raw.hazard, raw.people, raw.message);
+        const incident = {
+          id,
+          senderName: String(raw.senderName || 'Unknown Victim'),
+          phone: String(raw.phone || 'Not provided'),
+          area: String(raw.area || 'Pune Sector'),
+          hazard: String(raw.hazard || 'Emergency'),
+          people: Number(raw.people) || 1,
+          urgencyScore: score,
+          lat,
+          lng,
+          accuracy: Number(raw.accuracy) || 8,
+          hopCount: Number(raw.hopCount) || 2,
+          hopPath: raw.hopPath || `Victim -> Node #${Math.floor(10 + Math.random() * 20)} -> Gateway`,
+          mergeCount: Number(raw.mergeCount) || 1,
+          message: String(raw.message || 'Immediate assistance requested.'),
+          timestamp: Number(raw.timestamp) || Date.now(),
+          status: String(raw.status || 'INCOMING').toUpperCase(),
+          assignedTeamId: raw.assignedTeamId || null,
+        };
+
+        state.incidents.unshift(incident);
+        logPacket('RX ' + sourceLabel, `Ingested ${incident.id} (${incident.urgencyScore}/100) from ${incident.senderName}`, {
+          id: incident.id, lat: incident.lat, lng: incident.lng, urgencyScore: incident.urgencyScore, hops: incident.hopCount
         });
 
-        circleMarker.bindPopup(`
-          <div class="popup-title">
-            <span style="color:${color};">●</span> [${msg.type}] Urgency ${msg.urgency}
-          </div>
-          <div class="popup-desc">${escapeHtml(msg.description)}</div>
-          <div class="popup-meta">
-            Status: <strong>${msg.status}</strong><br>
-            Device: ${escapeHtml(msg.originDeviceId || 'unknown')}<br>
-            Time: ${new Date(msg.timestamp).toLocaleTimeString()}
-          </div>
-        `);
+        const sev = getSeverity(incident.urgencyScore);
+        if (state.mode === 'console') {
+          showToast(`Incoming ${sev} SOS · ${incident.id}`, `${incident.senderName} — ${incident.hazard} (${incident.area})`, sev === 'CRITICAL' ? 'critical' : 'neutral');
+        }
 
-        markersLayer.addLayer(circleMarker);
+        refreshAll();
+
+        // Auto-Dispatch Critical if enabled
+        if (state.autoDispatch && sev === 'CRITICAL' && incident.status === 'INCOMING') {
+          const nearest = getSortedTeams(incident).find((t) => t.status === 'AVAILABLE');
+          if (nearest) {
+            setTimeout(() => dispatchUnit(nearest.id, incident.id, true), 500);
+          }
+        }
+        return incident;
       }
 
-      // 2. Add Card to Sidebar
-      const card = document.createElement('div');
-      card.className = `report-card urgency-${msg.urgency}`;
-      card.innerHTML = `
-        <div class="card-top">
-          <span class="card-type type-${msg.type}">${msg.type}</span>
-          <span class="card-urgency">Urgency ${msg.urgency}</span>
-        </div>
-        <div class="card-desc">${escapeHtml(msg.description)}</div>
-        <div class="card-meta">
-          <span>${msg.originDeviceId ? msg.originDeviceId.slice(0, 10) + '...' : 'local'}</span>
-          <span>${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        </div>
-      `;
+      // =======================================================================
+      // 7. REST API POLLER & PATCH DISPATCHER
+      // =======================================================================
+      function mapBackendRecord(rec) {
+        const f = state.config.fields;
+        return {
+          id: rec[f.id] ?? rec.id ?? rec._id,
+          lat: rec[f.latitude] ?? rec.lat,
+          lng: rec[f.longitude] ?? rec.lng,
+          urgencyScore: rec[f.urgencyScore] ?? rec.urgency_score ?? rec.urgency,
+          message: rec[f.message] ?? rec.text ?? rec.body,
+          senderName: rec[f.senderName] ?? rec.sender_name ?? rec.name,
+          hopCount: rec[f.hopCount] ?? rec.hop_count ?? rec.hops,
+          mergeCount: rec[f.mergeCount] ?? rec.merge_count ?? 1,
+          status: rec[f.status] ?? 'INCOMING',
+          phone: rec.phone || rec.contact || 'Mesh Relay',
+          area: rec.area || rec.location || 'Pune Sector',
+          hazard: rec.hazard || rec.type || 'Mesh SOS',
+          people: rec.people || rec.peopleCount || 1,
+          timestamp: rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now(),
+        };
+      }
 
-      card.addEventListener('click', () => {
-        if (msg.latitude && msg.longitude) {
-          map.setView([msg.latitude, msg.longitude], 15);
+      async function pollBackendOnce(manualTrigger = false) {
+        const url = state.config.getUrl;
+        const nowStr = new Date().toLocaleTimeString([], { hour12: false });
+        document.getElementById('syncTime').textContent = nowStr;
+
+        if (!url) return;
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3500);
+        const headers = { 'Accept': 'application/json' };
+        if (state.config.authKey) headers['Authorization'] = `Bearer ${state.config.authKey}`;
+
+        try {
+          const res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+          clearTimeout(timeout);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          const list = Array.isArray(json) ? json : (Array.isArray(json.messages) ? json.messages : (Array.isArray(json.data) ? json.data : []));
+
+          state.backendConnected = true;
+          updateSyncPill(true, `GET ${url} (${list.length} records)`);
+          logPacket('GET /messages', `200 OK · ${list.length} records`, { url, count: list.length });
+
+          list.forEach((item) => ingestOrMergeIncident(mapBackendRecord(item), 'API'));
+          if (manualTrigger) showToast('Backend Synced', `Received ${list.length} records from REST API`, 'success');
+        } catch (err) {
+          clearTimeout(timeout);
+          state.backendConnected = false;
+          updateSyncPill(false, `Sandbox Mode (${err.name === 'AbortError' ? 'Timeout' : 'Backend unreachable'})`);
+          if (manualTrigger) {
+            showToast('Backend Unreachable', 'Running seamlessly in Sandbox Mesh mode.', 'neutral');
+          }
+        }
+      }
+
+      async function patchBackendStatus(sosId, payload) {
+        if (!state.backendConnected || !state.config.patchUrlTemplate) return;
+        const url = state.config.patchUrlTemplate.replace('{id}', encodeURIComponent(sosId));
+        const headers = { 'Content-Type': 'application/json' };
+        if (state.config.authKey) headers['Authorization'] = `Bearer ${state.config.authKey}`;
+        try {
+          const res = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify(payload) });
+          logPacket('PATCH /messages', `${res.status} · ${sosId}`, payload);
+        } catch (err) {
+          logPacket('PATCH ERR', `Offline fallback for ${sosId}`, payload);
+        }
+      }
+
+      function updateSyncPill(connected, summaryText) {
+        const dot = document.getElementById('syncDot');
+        const label = document.getElementById('syncLabel');
+        const pill = document.getElementById('syncStatusPill');
+        document.getElementById('drawerPollSummary').textContent = summaryText;
+        if (connected) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-[#047857]';
+          label.textContent = 'BACKEND POLL';
+          pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#A7F3D0] bg-[#ECFDF5] font-mono text-[10px] font-medium text-[#047857]';
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-[#B45309]';
+          label.textContent = 'SANDBOX MESH';
+          pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[#E5E5E2] bg-[#FAFAFA] font-mono text-[10px] font-medium text-[#525866]';
+        }
+      }
+
+      function startPollingLoop() {
+        if (state.pollTimer) clearInterval(state.pollTimer);
+        pollBackendOnce(false);
+        state.pollTimer = setInterval(() => pollBackendOnce(false), Number(state.config.pollInterval) || 5000);
+      }
+
+      // =======================================================================
+      // 8. TURF.JS RESCUE ROUTING & DISPATCH ENGINE
+      // =======================================================================
+      function getSortedTeams(sos) {
+        return state.teams.map((t) => {
+          const distKm = turf.distance(turf.point([t.lng, t.lat]), turf.point([sos.lng, sos.lat]), { units: 'kilometers' });
+          const etaMin = Math.max(1, Math.round((distKm / t.speedKmh) * 60));
+          return { ...t, distKm, etaMin };
+        }).sort((a, b) => a.distKm - b.distKm);
+      }
+
+      function dispatchUnit(teamId, sosId, isAuto = false) {
+        const sos = state.incidents.find((i) => i.id === sosId);
+        const team = state.teams.find((t) => t.id === teamId);
+        if (!sos || !team) return;
+
+        // Release previously assigned unit if switching
+        if (sos.assignedTeamId && sos.assignedTeamId !== team.id) {
+          const prev = state.teams.find((t) => t.id === sos.assignedTeamId);
+          if (prev) {
+            if (mapLayers.animations[prev.id]) clearInterval(mapLayers.animations[prev.id]);
+            prev.status = 'AVAILABLE';
+            prev.assignedSosId = null;
+          }
+        }
+
+        team.status = 'EN ROUTE';
+        team.assignedSosId = sos.id;
+        sos.status = 'DISPATCHED';
+        sos.assignedTeamId = team.id;
+
+        patchBackendStatus(sos.id, { status: 'DISPATCHED', assignedTeam: team.id });
+        broadcastStatusUpdate(sos.id, 'DISPATCHED', team.name);
+        logPacket('DISPATCH TX', `${isAuto ? '[AUTO] ' : ''}${team.id} (${team.name}) -> ${sos.id}`, { teamId: team.id, sosId: sos.id, lat: sos.lat, lng: sos.lng });
+        showToast(`${isAuto ? 'Auto-Dispatched' : 'Unit Dispatched'} · ${team.id}`, `${team.name} en route to ${sos.senderName}`, 'success');
+
+        refreshAll();
+
+        // Animate unit smoothly to victim GPS
+        if (mapLayers.animations[team.id]) clearInterval(mapLayers.animations[team.id]);
+        const sLat = team.lat;
+        const sLng = team.lng;
+        const steps = 45;
+        let step = 0;
+
+        mapLayers.animations[team.id] = setInterval(() => {
+          step++;
+          const ratio = step / steps;
+          team.lat = sLat + (sos.lat - sLat) * ratio;
+          team.lng = sLng + (sos.lng - sLng) * ratio;
+
+          if (mapLayers.teamMarkers[team.id]) mapLayers.teamMarkers[team.id].setLatLng([team.lat, team.lng]);
+          if (mapLayers.routeLines[sos.id]) mapLayers.routeLines[sos.id].setLatLngs([[team.lat, team.lng], [sos.lat, sos.lng]]);
+
+          if (step >= steps) {
+            clearInterval(mapLayers.animations[team.id]);
+            delete mapLayers.animations[team.id];
+            team.status = 'ON SCENE';
+            if (sos.status !== 'RESCUED') {
+              sos.status = 'ON SCENE';
+              patchBackendStatus(sos.id, { status: 'ON SCENE', assignedTeam: team.id });
+              broadcastStatusUpdate(sos.id, 'ON SCENE', team.name);
+              logPacket('UNIT ARRIVAL', `${team.id} arrived ON SCENE at ${sos.id}`, { teamId: team.id, sosId: sos.id });
+              showToast(`${team.id} Arrived On Scene`, `${team.name} reached ${sos.senderName}`, 'success');
+              refreshAll();
+            }
+          }
+        }, 200);
+      }
+
+      function markIncidentRescued(sosId) {
+        const sos = state.incidents.find((i) => i.id === sosId);
+        if (!sos) return;
+        sos.status = 'RESCUED';
+        if (sos.assignedTeamId) {
+          const team = state.teams.find((t) => t.id === sos.assignedTeamId);
+          if (team) {
+            if (mapLayers.animations[team.id]) clearInterval(mapLayers.animations[team.id]);
+            team.status = 'AVAILABLE';
+            team.assignedSosId = null;
+          }
+        }
+        patchBackendStatus(sos.id, { status: 'RESCUED' });
+        broadcastStatusUpdate(sos.id, 'RESCUED', null);
+        logPacket('STATUS UPDATE', `${sos.id} marked RESCUED`, { id: sos.id, status: 'RESCUED' });
+        showToast('Marked Rescued', `${sos.senderName} (${sos.id}) closed.`, 'success');
+        refreshAll();
+      }
+
+      function broadcastStatusUpdate(id, status, teamName) {
+        if (bc) bc.postMessage({ type: 'STATUS_UPDATE', id, status, teamName });
+        syncVictimTrackerUI();
+      }
+
+      // =======================================================================
+      // 9. RENDERING: STATS, FEED, MAP, DOSSIER, PACKET LOG
+      // =======================================================================
+      function refreshAll() {
+        renderTopStats();
+        renderFeed();
+        renderMap();
+        renderDossier();
+        document.getElementById('drawerCounts').textContent = `Ingested: ${state.incidents.length} · Merged: ${state.totalMerged}`;
+      }
+
+      function renderTopStats() {
+        const active = state.incidents.filter((i) => i.status !== 'RESCUED');
+        const critical = active.filter((i) => getSeverity(i.urgencyScore) === 'CRITICAL');
+        const ready = state.teams.filter((t) => t.status === 'AVAILABLE').length;
+        const avgHops = state.incidents.length
+          ? (state.incidents.reduce((sum, i) => sum + (Number(i.hopCount) || 1), 0) / state.incidents.length).toFixed(1)
+          : '0.0';
+
+        document.getElementById('statActive').textContent = active.length;
+        document.getElementById('statCritical').textContent = critical.length;
+        document.getElementById('statUnits').textContent = `${ready}/${state.teams.length}`;
+        document.getElementById('statHops').textContent = avgHops;
+      }
+
+      function renderFeed() {
+        const listEl = document.getElementById('feedList');
+        const q = state.searchQuery.trim().toLowerCase();
+
+        let filtered = state.incidents.filter((item) => {
+          if (state.filterStatus === 'ACTIVE' && item.status !== 'INCOMING') return false;
+          if (state.filterStatus === 'DISPATCHED' && !(item.status === 'DISPATCHED' || item.status === 'ON SCENE')) return false;
+          if (state.filterStatus === 'RESCUED' && item.status !== 'RESCUED') return false;
+          if (q && !`${item.id} ${item.senderName} ${item.area} ${item.hazard} ${item.message}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        if (state.sortBy === 'urgency') filtered.sort((a, b) => b.urgencyScore - a.urgencyScore);
+        else if (state.sortBy === 'newest') filtered.sort((a, b) => b.timestamp - a.timestamp);
+        else if (state.sortBy === 'hops') filtered.sort((a, b) => b.hopCount - a.hopCount);
+
+        document.getElementById('feedCountBadge').textContent = filtered.length;
+
+        if (!filtered.length) {
+          listEl.innerHTML = `<div class="p-8 text-center text-xs text-[#868C98]">No matching mesh reports.</div>`;
+          return;
+        }
+
+        listEl.innerHTML = '';
+        filtered.forEach((item) => {
+          const isSelected = item.id === state.selectedId;
+          const sev = getSeverity(item.urgencyScore);
+          const leftBar = isSelected
+            ? 'border-l-[3px] border-l-[#111315] bg-[#FAFAFA]'
+            : sev === 'CRITICAL' && item.status === 'INCOMING'
+              ? 'border-l-[3px] border-l-[#C81E1E] bg-white hover:bg-[#FAFAFA]'
+              : 'border-l-[3px] border-l-transparent bg-white hover:bg-[#FAFAFA]';
+
+          const scoreStyle = sev === 'CRITICAL'
+            ? 'bg-[#FEF2F2] text-[#C81E1E] border-[#FECACA]'
+            : sev === 'HIGH'
+              ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+              : 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]';
+
+          const statusStyle = item.status === 'RESCUED'
+            ? 'text-[#047857]'
+            : item.status === 'INCOMING'
+              ? 'text-[#C81E1E]'
+              : 'text-[#B45309]';
+
+          const row = document.createElement('div');
+          row.className = `px-3.5 py-3 cursor-pointer transition ${leftBar}`;
+          row.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-[4px] border ${scoreStyle} tabular-nums">${item.urgencyScore} / 100</span>
+                <span class="font-mono text-[10px] text-[#868C98]">${esc(item.id)}</span>
+              </div>
+              <span class="font-mono text-[10px] font-semibold ${statusStyle}">${item.status}</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2">
+              <div class="text-[13px] font-semibold text-[#111315] truncate">${esc(item.senderName)}</div>
+              <span class="text-[11px] font-medium text-[#525866] shrink-0">${esc(item.hazard)}</span>
+            </div>
+            <p class="text-[11.5px] text-[#525866] line-clamp-2 mt-0.5 leading-snug">${esc(item.message)}</p>
+            <div class="flex items-center justify-between mt-2 font-mono text-[10px] text-[#868C98] tabular-nums">
+              <span class="truncate">${esc(item.area)} · ${timeAgo(item.timestamp)}</span>
+              <span class="shrink-0">${item.hopCount} hops · ${item.mergeCount}× merged</span>
+            </div>
+          `;
+          row.addEventListener('click', () => selectIncident(item.id, true));
+          listEl.appendChild(row);
+        });
+      }
+
+      function selectIncident(id, fly = true) {
+        state.selectedId = id;
+        const sos = state.incidents.find((i) => i.id === id);
+        if (sos && fly) {
+          map.flyTo([sos.lat, sos.lng], 14, { duration: 0.75 });
+          if (mapLayers.sosMarkers[sos.id]) mapLayers.sosMarkers[sos.id].openPopup();
+        }
+        renderFeed();
+        renderDossier();
+      }
+
+      function renderMap() {
+        Object.values(mapLayers.sosMarkers).forEach((m) => map.removeLayer(m));
+        mapLayers.sosMarkers = {};
+        mapLayers.relayGroup.clearLayers();
+
+        state.incidents.forEach((sos) => {
+          const sev = getSeverity(sos.urgencyScore);
+          let ringColor = sev === 'CRITICAL' ? '#C81E1E' : sev === 'HIGH' ? '#B45309' : '#1D4ED8';
+          if (sos.status === 'RESCUED') ringColor = '#047857';
+
+          const pulseHtml = (sev === 'CRITICAL' && sos.status === 'INCOMING') ? '<div class="marker-pulse-critical"></div>' : '';
+          const icon = L.divIcon({
+            className: 'custom-sos-marker',
+            html: `<div class="relative w-5 h-5 flex items-center justify-center">${pulseHtml}<div style="border-color:${ringColor}" class="w-3.5 h-3.5 rounded-full bg-white border-[2.5px] shadow-sm"></div></div>`,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10],
+          });
+
+          const marker = L.marker([sos.lat, sos.lng], { icon })
+            .addTo(map)
+            .bindPopup(`
+              <div class="space-y-1 min-w-[180px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-xs text-[#111315]">${esc(sos.senderName)}</span>
+                  <span class="font-mono text-[10px] font-semibold text-[#C81E1E]">${sos.urgencyScore}/100</span>
+                </div>
+                <div class="text-[11px] text-[#525866]">${esc(sos.hazard)} · ${sos.people} ppl</div>
+                <div class="font-mono text-[10px] text-[#868C98]">${sos.lat.toFixed(5)}, ${sos.lng.toFixed(5)}</div>
+              </div>
+            `);
+          marker.on('click', () => selectIncident(sos.id, false));
+          mapLayers.sosMarkers[sos.id] = marker;
+
+          if (sos.status !== 'RESCUED') {
+            L.circle([sos.lat, sos.lng], {
+              radius: 1100,
+              color: '#525866',
+              weight: 1,
+              dashArray: '3, 5',
+              fillColor: '#111315',
+              fillOpacity: 0.03,
+              interactive: false,
+            }).addTo(mapLayers.relayGroup);
+          }
+        });
+
+        // Rescue Team Markers
+        Object.values(mapLayers.teamMarkers).forEach((m) => map.removeLayer(m));
+        mapLayers.teamMarkers = {};
+        state.teams.forEach((team) => {
+          const bg = team.status === 'AVAILABLE' ? '#111315' : team.status === 'EN ROUTE' ? '#B45309' : '#047857';
+          const icon = L.divIcon({
+            className: 'custom-team-marker',
+            html: `<div style="background:${bg}" class="px-1.5 py-0.5 rounded-[4px] border border-white text-white font-mono text-[10px] font-semibold shadow-md whitespace-nowrap">${esc(team.id)}</div>`,
+            iconSize: [38, 20],
+            iconAnchor: [19, 10],
+          });
+          const marker = L.marker([team.lat, team.lng], { icon, zIndexOffset: 250 })
+            .addTo(map)
+            .bindPopup(`
+              <div class="space-y-0.5">
+                <div class="font-semibold text-xs text-[#111315]">${esc(team.name)} (${team.id})</div>
+                <div class="text-[11px] text-[#525866]">${esc(team.role)} · ${esc(team.base)}</div>
+                <div class="font-mono text-[10px] text-[#047857] font-semibold">${team.status}</div>
+              </div>
+            `);
+          mapLayers.teamMarkers[team.id] = marker;
+        });
+
+        // Dispatch Route Polylines
+        Object.values(mapLayers.routeLines).forEach((l) => map.removeLayer(l));
+        mapLayers.routeLines = {};
+        if (state.showRoutes) {
+          state.incidents.filter((s) => (s.status === 'DISPATCHED' || s.status === 'ON SCENE') && s.assignedTeamId).forEach((sos) => {
+            const team = state.teams.find((t) => t.id === sos.assignedTeamId);
+            if (!team) return;
+            const distKm = turf.distance(turf.point([team.lng, team.lat]), turf.point([sos.lng, sos.lat]), { units: 'kilometers' });
+            const etaMin = Math.max(1, Math.round((distKm / team.speedKmh) * 60));
+            const line = L.polyline([[team.lat, team.lng], [sos.lat, sos.lng]], {
+              color: '#111315',
+              weight: 2,
+              dashArray: '6, 6',
+              className: 'dispatch-route-line',
+            }).addTo(map);
+            line.bindTooltip(`${team.id} -> ${sos.id} (${distKm.toFixed(2)} km · ~${etaMin}m)`, { sticky: true });
+            mapLayers.routeLines[sos.id] = line;
+          });
+        }
+      }
+
+      function renderDossier() {
+        const container = document.getElementById('dossierBody');
+        const sos = state.incidents.find((i) => i.id === state.selectedId);
+        document.getElementById('dossierHeaderId').textContent = sos ? sos.id : '--';
+
+        if (!sos) {
+          container.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-[#868C98]">Select an incident from the feed to inspect details.</div>`;
+          return;
+        }
+
+        const sev = getSeverity(sos.urgencyScore);
+        const barColor = sev === 'CRITICAL' ? '#C81E1E' : sev === 'HIGH' ? '#B45309' : '#1D4ED8';
+        const dmsStr = `${toDMS(sos.lat, true)}, ${toDMS(sos.lng, false)}`;
+        const gmapsUrl = `https://www.google.com/maps?q=${sos.lat.toFixed(6)},${sos.lng.toFixed(6)}`;
+        const teamsSorted = getSortedTeams(sos);
+
+        container.innerHTML = `
+          <!-- Header & Urgency Score Meter -->
+          <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-3.5 shadow-hair space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] border ${
+                  sev === 'CRITICAL' ? 'bg-[#FEF2F2] text-[#C81E1E] border-[#FECACA]' :
+                  sev === 'HIGH' ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]' :
+                  'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
+                }">${sev}</span>
+                <span class="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] border border-[#E5E5E2] bg-[#FAFAFA] text-[#111315]">${sos.status}</span>
+              </div>
+              <span class="font-mono text-xs font-semibold text-[#111315] tabular-nums">${sos.urgencyScore} / 100</span>
+            </div>
+            <div class="w-full h-1.5 bg-[#ECECE8] rounded-full overflow-hidden">
+              <div style="width:${sos.urgencyScore}%; background:${barColor}" class="h-full transition-all duration-300"></div>
+            </div>
+          </div>
+
+          <!-- Exact Coordinates & Mesh Telemetry Card -->
+          <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-3.5 shadow-hair space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#868C98]">Exact Coordinates &amp; Mesh Path</span>
+              <span class="font-mono text-[10px] text-[#525866]">±${sos.accuracy}m GPS</span>
+            </div>
+            <div class="bg-[#FAFAFA] border border-[#E5E5E2] rounded-[5px] p-2.5 font-mono space-y-1">
+              <div class="text-xs font-semibold text-[#111315] tabular-nums">${sos.lat.toFixed(6)}, ${sos.lng.toFixed(6)}</div>
+              <div class="text-[10px] text-[#525866] tabular-nums">${dmsStr}</div>
+            </div>
+            <div class="space-y-1 text-[11px] font-mono text-[#525866]">
+              <div class="flex justify-between gap-2">
+                <span class="text-[#868C98]">Hop Path:</span>
+                <span class="text-[#111315] text-right truncate">${esc(sos.hopPath)}</span>
+              </div>
+              <div class="flex justify-between gap-2">
+                <span class="text-[#868C98]">Deduplication:</span>
+                <span class="text-[#111315]">Merged from ${sos.mergeCount} relay packet${sos.mergeCount > 1 ? 's' : ''}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5 pt-1">
+              <button id="btnCopyLatLng" type="button" class="py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[10px] font-medium text-[#111315] transition">Lat,Lng</button>
+              <button id="btnCopyDms" type="button" class="py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[10px] font-medium text-[#111315] transition">DMS</button>
+              <button id="btnCopyGeo" type="button" class="py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[10px] font-medium text-[#111315] transition">GeoJSON</button>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="py-1 rounded-[4px] border border-[#E5E5E2] hover:border-[#111315] text-[10px] font-medium text-[#111315] text-center transition">Maps ↗</a>
+            </div>
+          </div>
+
+          <!-- Victim Report Card -->
+          <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-3.5 shadow-hair space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-semibold text-[#111315]">${esc(sos.senderName)}</div>
+                <div class="font-mono text-[11px] text-[#525866]">${esc(sos.phone)}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] font-semibold text-[#111315]">${esc(sos.hazard)}</div>
+                <div class="font-mono text-[10px] text-[#868C98]">${sos.people} affected · ${timeAgo(sos.timestamp)}</div>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-[5px] bg-[#FAFAFA] border border-[#ECECE8] text-xs text-[#111315] leading-relaxed">
+              ${esc(sos.message)}
+            </div>
+          </div>
+
+          <!-- Nearest Rescue Teams (Turf.js Sorted) -->
+          <div class="bg-white border border-[#E5E5E2] rounded-[6px] p-3.5 shadow-hair space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#868C98]">Nearest Rescue Units</span>
+              <span class="font-mono text-[10px] text-[#868C98]">Haversine · ETA</span>
+            </div>
+            <div class="space-y-1.5">
+              ${teamsSorted.map((t) => {
+                const isAssigned = sos.assignedTeamId === t.id;
+                const avail = t.status === 'AVAILABLE';
+                return `
+                  <div class="p-2 rounded-[5px] border ${isAssigned ? 'border-[#111315] bg-[#FAFAFA]' : 'border-[#ECECE8] bg-white'} flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono text-[10px] font-semibold px-1 py-0.5 rounded-[3px] bg-[#F7F7F5] border border-[#E5E5E2] text-[#111315]">${t.id}</span>
+                        <span class="text-xs font-semibold text-[#111315] truncate">${esc(t.name)}</span>
+                      </div>
+                      <div class="font-mono text-[10px] text-[#868C98] mt-0.5 tabular-nums">
+                        ${t.distKm.toFixed(2)} km · ~${t.etaMin}m · <span class="${avail ? 'text-[#047857]' : 'text-[#B45309]'} font-medium">${t.status}</span>
+                      </div>
+                    </div>
+                    ${avail && sos.status !== 'RESCUED'
+                      ? `<button data-dispatch-unit="${t.id}" type="button" class="px-2.5 py-1 rounded-[4px] bg-[#111315] hover:bg-[#262A30] text-white text-[11px] font-medium shrink-0 transition">Dispatch</button>`
+                      : `<span class="font-mono text-[10px] text-[#868C98] shrink-0">${isAssigned ? 'ASSIGNED' : t.status}</span>`
+                    }
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Action Footer -->
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#ECECE8]">
+              <button id="btnCopyBrief" type="button" class="h-8 rounded-[5px] border border-[#E5E5E2] hover:border-[#111315] bg-white text-xs font-medium text-[#111315] transition">Copy Radio Brief</button>
+              <button id="btnMarkRescued" type="button" class="h-8 rounded-[5px] border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-xs font-semibold text-[#047857] transition ${sos.status === 'RESCUED' ? 'opacity-50 pointer-events-none' : ''}">Mark Rescued</button>
+            </div>
+          </div>
+        `;
+
+        // Bind Dossier Buttons
+        document.getElementById('btnCopyLatLng').addEventListener('click', () => copyText(`${sos.lat.toFixed(6)}, ${sos.lng.toFixed(6)}`, 'Coordinates'));
+        document.getElementById('btnCopyDms').addEventListener('click', () => copyText(dmsStr, 'DMS'));
+        document.getElementById('btnCopyGeo').addEventListener('click', () => {
+          copyText(JSON.stringify({ type: 'Feature', geometry: { type: 'Point', coordinates: [sos.lng, sos.lat] }, properties: { id: sos.id, urgencyScore: sos.urgencyScore, hazard: sos.hazard } }, null, 2), 'GeoJSON');
+        });
+        container.querySelectorAll('[data-dispatch-unit]').forEach((btn) => {
+          btn.addEventListener('click', () => dispatchUnit(btn.dataset.dispatchUnit, sos.id, false));
+        });
+        document.getElementById('btnCopyBrief').addEventListener('click', () => {
+          const brief = `DISASTERMESH DISPATCH | ${sos.id} | URGENCY ${sos.urgencyScore}/100 (${sev})\nVictim: ${sos.senderName} (${sos.people} ppl) | ${sos.phone}\nHazard: ${sos.hazard} (${sos.area})\nGPS: ${sos.lat.toFixed(6)}, ${sos.lng.toFixed(6)}\nMap: ${gmapsUrl}\nReport: ${sos.message}`;
+          copyText(brief, 'Radio / SMS Brief');
+        });
+        document.getElementById('btnMarkRescued').addEventListener('click', () => markIncidentRescued(sos.id));
+      }
+
+      function renderPacketLog() {
+        const el = document.getElementById('drawerContent');
+        document.getElementById('packetLogCount').textContent = state.packetLogs.length;
+        el.innerHTML = state.packetLogs.map((l) => {
+          const t = new Date(l.ts).toLocaleTimeString([], { hour12: false });
+          return `
+            <div class="flex items-start gap-2.5 py-1 border-b border-[#ECECE8] text-[10.5px]">
+              <span class="text-[#868C98] shrink-0 tabular-nums">[${t}]</span>
+              <span class="px-1.5 py-0.2 rounded-[3px] border border-[#E5E5E2] bg-white text-[#111315] font-semibold shrink-0">${esc(l.type)}</span>
+              <span class="text-[#111315] shrink-0">${esc(l.summary)}</span>
+              <span class="text-[#868C98] truncate">${esc(l.payload)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =======================================================================
+      // 10. VICTIM NODE BEACON MODE & BROADCASTCHANNEL SYNC
+      // =======================================================================
+      function setViewMode(mode) {
+        state.mode = mode;
+        const isVictim = mode === 'victim';
+        document.getElementById('consoleView').classList.toggle('hidden', isVictim);
+        document.getElementById('victimView').classList.toggle('hidden', !isVictim);
+        if (isVictim) {
+          acquireVictimGps();
+          updateVictimUrgencyPreview();
+        } else {
+          setTimeout(() => map.invalidateSize(), 120);
+        }
+      }
+
+      function acquireVictimGps() {
+        const badge = document.getElementById('vGpsBadge');
+        if (!navigator.geolocation) {
+          badge.textContent = 'PUNE PRESET';
+          return;
+        }
+        badge.textContent = 'ACQUIRING...';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            state.victimCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            document.getElementById('vLatDisplay').textContent = pos.coords.latitude.toFixed(6);
+            document.getElementById('vLngDisplay').textContent = pos.coords.longitude.toFixed(6);
+            document.getElementById('vAccDisplay').textContent = `Accuracy: ±${Math.round(pos.coords.accuracy)}m (Live GPS)`;
+            badge.textContent = 'GPS LOCKED';
+            badge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857]';
+          },
+          () => {
+            badge.textContent = 'PUNE PRESET';
+          },
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+
+      function updateVictimUrgencyPreview() {
+        const score = computeUrgencyScore(
+          document.getElementById('vHazard').value,
+          document.getElementById('vPeople').value,
+          document.getElementById('vMessage').value
+        );
+        const el = document.getElementById('vUrgencyPreview');
+        el.textContent = `${score} / 100`;
+      }
+
+      function syncVictimTrackerUI() {
+        if (!state.victimTrackedId) return;
+        const sos = state.incidents.find((i) => i.id === state.victimTrackedId);
+        if (!sos) return;
+        const idxMap = { INCOMING: 0, DISPATCHED: 1, 'ON SCENE': 2, RESCUED: 3 };
+        const idx = idxMap[sos.status] ?? 0;
+        const labels = [
+          'Packet received by Ops Console — awaiting unit assignment.',
+          'Rescue unit dispatched — en route to your coordinates.',
+          'Rescue unit arrived ON SCENE at your location.',
+          'Incident marked RESCUED — stay safe.'
+        ];
+        document.getElementById('vStatusBanner').textContent = labels[idx];
+        [0, 1, 2, 3].forEach((i) => {
+          const stepEl = document.getElementById(`vStep${i}`);
+          stepEl.className = i <= idx
+            ? 'py-1.5 rounded-[4px] border bg-[#ECFDF5] border-[#A7F3D0] text-[#047857] font-semibold'
+            : 'py-1.5 rounded-[4px] border bg-[#FAFAFA] border-[#E5E5E2] text-[#868C98]';
+        });
+      }
+
+      if (bc) {
+        bc.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg) return;
+          if (msg.type === 'NEW_VICTIM_SOS' && msg.payload) {
+            ingestOrMergeIncident(msg.payload, 'VICTIM NODE');
+          } else if (msg.type === 'STATUS_UPDATE' && msg.id) {
+            const target = state.incidents.find((i) => i.id === msg.id);
+            if (target) {
+              target.status = msg.status;
+              refreshAll();
+              syncVictimTrackerUI();
+            }
+          }
+        };
+      }
+
+      // =======================================================================
+      // 11. EVENT LISTENERS
+      // =======================================================================
+      // Auto-Dispatch toggle
+      document.getElementById('autoDispatchBtn').addEventListener('click', () => {
+        state.autoDispatch = !state.autoDispatch;
+        document.getElementById('autoDispatchTrack').setAttribute('data-on', String(state.autoDispatch));
+        showToast(state.autoDispatch ? 'Auto-Dispatch Enabled' : 'Auto-Dispatch Disabled', state.autoDispatch ? 'Critical SOS packets will route automatically.' : '');
+      });
+
+      // Simulate Mesh Stream toggle
+      const simPool = [
+        { senderName: 'Aarav Deshmukh', area: 'Aundh', hazard: 'Flash Flood', people: 3, message: 'Basement submerged near Parihar Chowk. Three residents waiting on mezzanine.' },
+        { senderName: 'Kavita Menon', area: 'Deccan', hazard: 'Medical Emergency', people: 1, message: 'Diabetic emergency and insulin depleted near Bhandarkar Road.' },
+        { senderName: 'Siddharth More', area: 'Viman Nagar', hazard: 'Fire / Chemical Smoke', people: 4, message: 'Electrical panel fire in Wing C corridor. Smoke filling stairwell.' },
+        { senderName: 'Neha Gokhale', area: 'Pashan', hazard: 'Landslide', people: 2, message: 'Retaining wall gave way near Pashan Lake road. Two people trapped in shed.' },
+      ];
+
+      document.getElementById('simStreamBtn').addEventListener('click', () => {
+        state.simStream = !state.simStream;
+        const dot = document.getElementById('simStreamDot');
+        const btn = document.getElementById('simStreamBtn');
+        dot.className = `w-1.5 h-1.5 rounded-full ${state.simStream ? 'bg-[#047857]' : 'bg-[#868C98]'}`;
+        btn.classList.toggle('border-[#111315]', state.simStream);
+        btn.classList.toggle('text-[#111315]', state.simStream);
+
+        if (state.simStream) {
+          const emit = () => {
+            const tpl = simPool[Math.floor(Math.random() * simPool.length)];
+            ingestOrMergeIncident({
+              id: `MSG-${Math.floor(8900 + Math.random() * 999)}`,
+              senderName: tpl.senderName,
+              phone: `+91 98${Math.floor(10000000 + Math.random() * 89999999)}`,
+              area: tpl.area,
+              hazard: tpl.hazard,
+              people: tpl.people,
+              message: tpl.message,
+              lat: 18.47 + Math.random() * 0.13,
+              lng: 73.76 + Math.random() * 0.16,
+              hopCount: Math.floor(1 + Math.random() * 4),
+              mergeCount: Math.floor(1 + Math.random() * 3),
+            }, 'MESH SIM');
+          };
+          emit();
+          state.simTimer = setInterval(emit, 11000);
+          showToast('Mesh Stream Active', 'Autonomous incoming packets every 11s.');
+        } else {
+          clearInterval(state.simTimer);
+          showToast('Mesh Stream Stopped');
         }
       });
 
-      listContainer.appendChild(card);
-    });
+      // Victim Node navigation
+      document.getElementById('openVictimTabBtn').addEventListener('click', () => {
+        const u = new URL(window.location.href);
+        u.searchParams.set('mode', 'victim');
+        window.open(u.toString(), '_blank');
+      });
+      document.getElementById('switchVictimInlineBtn').addEventListener('click', () => setViewMode('victim'));
+      document.getElementById('backToConsoleBtn').addEventListener('click', () => setViewMode('console'));
 
-    if (bounds.length > 0 && currentFilter === 'ALL') {
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
-    }
-  }
+      // Victim Node form
+      ['vHazard', 'vPeople', 'vMessage'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateVictimUrgencyPreview);
+      });
+      document.getElementById('vRefreshGpsBtn').addEventListener('click', acquireVictimGps);
+      document.getElementById('vRandomPuneBtn').addEventListener('click', () => {
+        const lat = 18.47 + Math.random() * 0.12;
+        const lng = 73.77 + Math.random() * 0.14;
+        state.victimCoords = { lat, lng };
+        document.getElementById('vLatDisplay').textContent = lat.toFixed(6);
+        document.getElementById('vLngDisplay').textContent = lng.toFixed(6);
+        document.getElementById('vAccDisplay').textContent = 'Accuracy: ±8m (Pune Preset)';
+        document.getElementById('vGpsBadge').textContent = 'PUNE PRESET';
+      });
 
-  function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+      document.getElementById('victimForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const hazard = document.getElementById('vHazard').value;
+        const people = Number(document.getElementById('vPeople').value) || 1;
+        const message = document.getElementById('vMessage').value.trim();
+        const packet = {
+          id: `MSG-${Date.now().toString().slice(-4)}`,
+          senderName: document.getElementById('vName').value.trim(),
+          phone: document.getElementById('vPhone').value.trim(),
+          area: 'Pune Live GPS',
+          hazard,
+          people,
+          urgencyScore: computeUrgencyScore(hazard, people, message),
+          lat: state.victimCoords.lat,
+          lng: state.victimCoords.lng,
+          hopCount: 1,
+          mergeCount: 1,
+          message,
+          timestamp: Date.now(),
+          status: 'INCOMING',
+        };
 
-  // Filter Buttons Handler
-  document.querySelectorAll('.filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentFilter = btn.dataset.filter;
-      fetchMessages();
-    });
-  });
+        // Attempt POST to backend if configured
+        if (state.config.getUrl) {
+          try {
+            fetch(state.config.getUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(packet),
+            }).catch(() => {});
+          } catch {}
+        }
 
-  // Init
-  initMap();
-  fetchMessages();
-  setInterval(fetchMessages, 5000); // Poll every 5s as per Person 3 contract
-</script>
+        // Broadcast directly to Ops Console tab + local state
+        if (bc) bc.postMessage({ type: 'NEW_VICTIM_SOS', payload: packet });
+        ingestOrMergeIncident(packet, 'VICTIM NODE');
+
+        state.victimTrackedId = packet.id;
+        document.getElementById('vTrackedId').textContent = packet.id;
+        document.getElementById('vStatusCard').classList.remove('hidden');
+        syncVictimTrackerUI();
+        showToast('SOS Packet Transmitted', `${packet.id} delivered to Ops Console.`, 'success');
+      });
+
+      // Feed filters & search
+      document.getElementById('feedSearchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderFeed();
+      });
+      document.getElementById('feedSortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderFeed();
+      });
+      document.querySelectorAll('.feed-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filterStatus = btn.dataset.filter;
+          document.querySelectorAll('.feed-filter-btn').forEach((b) => {
+            b.className = 'feed-filter-btn py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition';
+          });
+          btn.className = 'feed-filter-btn py-1 rounded-[4px] text-[11px] font-semibold bg-white text-[#111315] shadow-hair transition';
+          renderFeed();
+        });
+      });
+
+      // Map controls
+      document.querySelectorAll('.basemap-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          map.removeLayer(activeBasemap);
+          activeBasemap = basemaps[btn.dataset.basemap].addTo(map);
+          document.querySelectorAll('.basemap-btn').forEach((b) => {
+            b.className = 'basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-medium text-[#525866] hover:text-[#111315] transition';
+          });
+          btn.className = 'basemap-btn px-2.5 py-1 rounded-[4px] text-[11px] font-semibold bg-[#111315] text-white transition';
+        });
+      });
+
+      document.getElementById('toggleRelaysBtn').addEventListener('click', (e) => {
+        state.showRelays = !state.showRelays;
+        const btn = e.currentTarget;
+        btn.className = state.showRelays
+          ? 'h-8 px-2.5 rounded-[5px] bg-[#111315] border border-[#111315] text-[11px] font-medium text-white shadow-float flex items-center gap-1.5 transition'
+          : 'h-8 px-2.5 rounded-[5px] bg-white/95 backdrop-blur-sm border border-[#D8D8D4] hover:border-[#111315] text-[11px] font-medium text-[#525866] shadow-float flex items-center gap-1.5 transition';
+        if (state.showRelays) mapLayers.relayGroup.addTo(map);
+        else map.removeLayer(mapLayers.relayGroup);
+      });
+
+      document.getElementById('toggleRoutesBtn').addEventListener('click', (e) => {
+        state.showRoutes = !state.showRoutes;
+        const btn = e.currentTarget;
+        btn.className = state.showRoutes
+          ? 'h-8 px-2.5 rounded-[5px] bg-[#111315] border border-[#111315] text-[11px] font-medium text-white shadow-float flex items-center gap-1.5 transition'
+          : 'h-8 px-2.5 rounded-[5px] bg-white/95 backdrop-blur-sm border border-[#D8D8D4] hover:border-[#111315] text-[11px] font-medium text-[#525866] shadow-float flex items-center gap-1.5 transition';
+        renderMap();
+      });
+
+      document.getElementById('toggleReticleBtn').addEventListener('click', (e) => {
+        state.showReticle = !state.showReticle;
+        const btn = e.currentTarget;
+        btn.className = state.showReticle
+          ? 'h-8 px-2.5 rounded-[5px] bg-[#111315] border border-[#111315] text-[11px] font-medium text-white shadow-float flex items-center gap-1.5 transition'
+          : 'h-8 px-2.5 rounded-[5px] bg-white/95 backdrop-blur-sm border border-[#D8D8D4] hover:border-[#111315] text-[11px] font-medium text-[#525866] shadow-float flex items-center gap-1.5 transition';
+        document.getElementById('centerReticle').classList.toggle('hidden', !state.showReticle);
+      });
+
+      document.getElementById('fitAllBtn').addEventListener('click', () => {
+        const pts = state.incidents.map((i) => [i.lat, i.lng]);
+        if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [45, 45] });
+      });
+
+      document.getElementById('locateMeBtn').addEventListener('click', () => {
+        if (!navigator.geolocation) return showToast('Geolocation unsupported');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => map.flyTo([pos.coords.latitude, pos.coords.longitude], 14, { duration: 0.8 }),
+          () => showToast('Location permission denied')
+        );
+      });
+
+      // Bottom Drawer toggle
+      document.getElementById('drawerToggleBar').addEventListener('click', () => {
+        state.drawerOpen = !state.drawerOpen;
+        document.getElementById('drawerContent').classList.toggle('hidden', !state.drawerOpen);
+        document.getElementById('drawerChevron').classList.toggle('rotate-180', state.drawerOpen);
+        setTimeout(() => map.invalidateSize(), 160);
+      });
+
+      // API Config Modal
+      function populateApiModal() {
+        const c = state.config;
+        document.getElementById('cfgGetUrl').value = c.getUrl;
+        document.getElementById('cfgPatchUrl').value = c.patchUrlTemplate;
+        document.getElementById('cfgInterval').value = String(c.pollInterval);
+        document.getElementById('cfgAuthKey').value = c.authKey;
+        document.getElementById('mapId').value = c.fields.id;
+        document.getElementById('mapLat').value = c.fields.latitude;
+        document.getElementById('mapLng').value = c.fields.longitude;
+        document.getElementById('mapUrgency').value = c.fields.urgencyScore;
+        document.getElementById('mapMessage').value = c.fields.message;
+        document.getElementById('mapSender').value = c.fields.senderName;
+        document.getElementById('mapHops').value = c.fields.hopCount;
+        document.getElementById('mapMerge').value = c.fields.mergeCount;
+        document.getElementById('mapStatus').value = c.fields.status;
+      }
+
+      document.getElementById('openApiModalBtn').addEventListener('click', () => {
+        populateApiModal();
+        document.getElementById('apiModal').classList.remove('hidden');
+      });
+      document.getElementById('closeApiModalBtn').addEventListener('click', () => {
+        document.getElementById('apiModal').classList.add('hidden');
+      });
+
+      document.getElementById('apiConfigForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.config = {
+          getUrl: document.getElementById('cfgGetUrl').value.trim(),
+          patchUrlTemplate: document.getElementById('cfgPatchUrl').value.trim(),
+          pollInterval: Number(document.getElementById('cfgInterval').value) || 5000,
+          authKey: document.getElementById('cfgAuthKey').value.trim(),
+          fields: {
+            id: document.getElementById('mapId').value.trim() || 'id',
+            latitude: document.getElementById('mapLat').value.trim() || 'latitude',
+            longitude: document.getElementById('mapLng').value.trim() || 'longitude',
+            urgencyScore: document.getElementById('mapUrgency').value.trim() || 'urgencyScore',
+            message: document.getElementById('mapMessage').value.trim() || 'message',
+            senderName: document.getElementById('mapSender').value.trim() || 'senderName',
+            hopCount: document.getElementById('mapHops').value.trim() || 'hopCount',
+            mergeCount: document.getElementById('mapMerge').value.trim() || 'mergeCount',
+            status: document.getElementById('mapStatus').value.trim() || 'status',
+          }
+        };
+        localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(state.config));
+        document.getElementById('apiModal').classList.add('hidden');
+        startPollingLoop();
+        showToast('Configuration Saved', 'Polling interval and field mappings updated.', 'success');
+      });
+
+      document.getElementById('resetApiConfigBtn').addEventListener('click', () => {
+        state.config = JSON.parse(JSON.stringify(defaultConfig));
+        localStorage.removeItem(STORAGE_CFG_KEY);
+        populateApiModal();
+        showToast('Defaults Restored');
+      });
+
+      document.getElementById('testSyncNowBtn').addEventListener('click', () => pollBackendOnce(true));
+
+      // Export CSV & GeoJSON
+      function downloadFile(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const headers = ['id', 'senderName', 'phone', 'area', 'hazard', 'people', 'urgencyScore', 'lat', 'lng', 'hopCount', 'mergeCount', 'status', 'message'];
+        const rows = state.incidents.map((i) => headers.map((h) => `"${String(i[h] ?? '').replace(/"/g, '""')}"`).join(','));
+        downloadFile([headers.join(','), ...rows].join('\n'), 'disastermesh-reports.csv', 'text/csv');
+        showToast('Exported CSV');
+      });
+
+      document.getElementById('exportGeoJsonBtn').addEventListener('click', () => {
+        const fc = {
+          type: 'FeatureCollection',
+          features: state.incidents.map((i) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [i.lng, i.lat] },
+            properties: { id: i.id, senderName: i.senderName, hazard: i.hazard, urgencyScore: i.urgencyScore, status: i.status, hopCount: i.hopCount, mergeCount: i.mergeCount }
+          }))
+        };
+        downloadFile(JSON.stringify(fc, null, 2), 'disastermesh-reports.geojson', 'application/geo+json');
+        showToast('Exported GeoJSON');
+      });
+
+      // =======================================================================
+      // 12. BOOTSTRAP
+      // =======================================================================
+      logPacket('BOOT', 'DISASTERMESH Ops Console initialized with 6 Pune mesh reports');
+      setViewMode(state.mode);
+      refreshAll();
+      startPollingLoop();
+    })();
+  </script>
 </body>
 </html>
